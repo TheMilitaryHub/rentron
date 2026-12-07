@@ -22,7 +22,7 @@ permissions:
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
-    runs-on: self-hosted
+    runs-on: [self-hosted, linux, x64, rentron-prod]
     environment: production
     steps:
       - uses: actions/checkout@v4

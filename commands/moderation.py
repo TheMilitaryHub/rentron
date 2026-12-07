@@ -19,6 +19,7 @@ import discord
 from discord import app_commands, Interaction, Attachment, File
 from discord.ext import commands
 from dotenv import load_dotenv
+from commands.botstats import format_bot_stats
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(BASE_DIR / ".env")
@@ -278,17 +279,13 @@ class Moderation(commands.Cog):
     @app_commands.command(name="botstats", description="View bot uptime and stats.")
     async def botstats(self, interaction: Interaction):
         await interaction.response.defer()
-        try:
-            proc = await asyncio.create_subprocess_exec(
-                "neofetch", "--stdout",
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
-            )
-            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
-            output = stdout.decode(errors="replace").strip()
-        except Exception as e:
-            output = f"Failed to run neofetch: {e}"
-        await interaction.followup.send(f"```\n{output}\n```")
+        output = format_bot_stats(
+            uptime_seconds=time.time() - self.start_time,
+            latency_seconds=self.bot.latency,
+            guild_count=len(self.bot.guilds),
+            member_count=sum(guild.member_count or 0 for guild in self.bot.guilds),
+        )
+        await interaction.followup.send(output)
 
     @app_commands.command(name="help", description="List all commands and what they do.")
     async def show_help(self, interaction: Interaction):
