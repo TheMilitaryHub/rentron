@@ -1,108 +1,50 @@
-name: Preflight or deploy Rentron production
+name: Deploy Rentron production
 
 on:
+  workflow_run:
+    workflows: [Rentron CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       mode:
-        description: Preflight before token rotation, or deploy afterward
+        description: Validate only, or deploy the published main image
         required: true
         type: choice
-        options:
-          - preflight
-          - deploy
+        options: [preflight, deploy]
       sha:
-        description: Full 40-character commit SHA already published from main
+        description: Full 40-character current main commit SHA
         required: true
         type: string
 
 permissions:
   contents: read
-  packages: read
+
+concurrency:
+  group: rentron-production
+  cancel-in-progress: false
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, x64, rentron-prod]
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on:
+      group: rentron-production
+      labels: [self-hosted, linux, x64, rentron-prod]
     environment: production
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
-      - name: Validate image source
+          persist-credentials: false
+      - name: Validate and release current main image
         env:
-          DEPLOY_SHA: ${{ inputs.sha }}
-        run: |
-          set -euo pipefail
-          [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Use a full lowercase commit SHA'; exit 1; }
-          git fetch origin main
-          git cat-file -e "${DEPLOY_SHA}^{commit}"
-          git merge-base --is-ancestor "$DEPLOY_SHA" origin/main
-          git checkout --detach "$DEPLOY_SHA"
-          test "$(hostname -s)" = 'maynard-doc-vm'
-          test -f /srv/rentron/.env
-          test -d /srv/rentron/state
-      - name: Pull selected image
-        env:
-          DEPLOY_SHA: ${{ inputs.sha }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          DOCKER_CONFIG=$(mktemp -d "${RUNNER_TEMP}/rentron-docker.XXXXXX")
-          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-          printf '%s' "$GHCR_TOKEN" | docker --config "$DOCKER_CONFIG" login ghcr.io \
-            --username "$GITHUB_ACTOR" --password-stdin
-          export RENTRON_IMAGE="ghcr.io/themilitaryhub/rentron:sha-${DEPLOY_SHA}"
-          export RENTRON_ENV_FILE=/srv/rentron/.env
-          export RENTRON_STATE_DIR=/srv/rentron/state
-          sudo env DOCKER_CONFIG="$DOCKER_CONFIG" RENTRON_IMAGE="$RENTRON_IMAGE" \
-            RENTRON_ENV_FILE="$RENTRON_ENV_FILE" RENTRON_STATE_DIR="$RENTRON_STATE_DIR" \
-            docker compose -p rentron -f deploy/compose.yaml pull rentron
-      - name: Tokenless VM preflight
-        if: inputs.mode == 'preflight'
-        env:
-          DEPLOY_SHA: ${{ inputs.sha }}
-        run: |
-          set -euo pipefail
-          image="ghcr.io/themilitaryhub/rentron:sha-${DEPLOY_SHA}"
-          sudo docker run --rm --env-file /srv/rentron/.env -e DISCORD_BOT_TOKEN= \
-            --entrypoint python "$image" /app/deploy/preflight.py
-          sudo docker run --rm --env-file /srv/rentron/.env -e DISCORD_BOT_TOKEN= \
-            -v /srv/rentron/state:/state "$image" | tee smoke.log
-          grep -q 'Bot token not found' smoke.log
-          echo 'VM preflight passed; no Discord token was used.'
-      - name: Validate production configuration
-        if: inputs.mode == 'deploy'
-        env:
-          DEPLOY_SHA: ${{ inputs.sha }}
-        run: |
-          set -euo pipefail
-          image="ghcr.io/themilitaryhub/rentron:sha-${DEPLOY_SHA}"
-          sudo docker run --rm --env-file /srv/rentron/.env -e DISCORD_BOT_TOKEN= \
-            --entrypoint python "$image" /app/deploy/preflight.py
-      - name: Recreate Rentron only
-        if: inputs.mode == 'deploy'
-        env:
-          DEPLOY_SHA: ${{ inputs.sha }}
-        run: |
-          set -euo pipefail
-          export RENTRON_IMAGE="ghcr.io/themilitaryhub/rentron:sha-${DEPLOY_SHA}"
-          export RENTRON_ENV_FILE=/srv/rentron/.env
-          export RENTRON_STATE_DIR=/srv/rentron/state
-          sudo env RENTRON_IMAGE="$RENTRON_IMAGE" \
-            RENTRON_ENV_FILE="$RENTRON_ENV_FILE" RENTRON_STATE_DIR="$RENTRON_STATE_DIR" \
-            docker compose -p rentron -f deploy/compose.yaml up -d --no-deps --pull never rentron
-          for attempt in $(seq 1 144); do
-            status=$(sudo docker inspect --format '{{.State.Health.Status}}' rentron-rentron-1)
-            if [ "$status" = healthy ]; then
-              echo "Rentron is healthy: $RENTRON_IMAGE"
-              exit 0
-            fi
-            if [ "$status" = unhealthy ]; then
-              sudo docker logs --tail 80 rentron-rentron-1
-              exit 1
-            fi
-            sleep 5
-          done
-          sudo docker logs --tail 80 rentron-rentron-1
-          echo 'Rentron did not become healthy within 12 minutes'
-          exit 1
+          DEPLOY_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.sha }}
+          DEPLOY_MODE: ${{ github.event_name == 'workflow_run' && 'deploy' || inputs.mode }}
+        run: bash deploy/release.sh "$DEPLOY_MODE" "$DEPLOY_SHA"

@@ -8,6 +8,7 @@ services:
     env_file:
       - ${RENTRON_ENV_FILE:-/srv/rentron/.env}
     environment:
+      RENTRON_IMAGE: ${RENTRON_IMAGE}
       APPLICATIONS_DB_PATH: /state/applications.db
       XP_DB_PATH: /state/xp.db
       FEEDBACK_DB_PATH: /state/data/feedback_panels.db
