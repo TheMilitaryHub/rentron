@@ -59,6 +59,7 @@ import utils.usage_log as usage_log
 import utils.command_log as command_log
 import utils.bug_reporter as bug_reporter
 from utils.startup_gate import StartupGate
+from utils.status_webhook import WebhookError, send_from_environment
 from ctypes.util import find_library
 
 
@@ -996,6 +997,11 @@ async def start_control_api():
     await control_site.start()
     control_server_started = True
     print(f"[control] Admin API listening on {CONTROL_API_HOST}:{CONTROL_API_PORT}")
+    if os.getenv("DISCORD_STATUS_WEBHOOK_URL"):
+        try:
+            await asyncio.to_thread(send_from_environment, "startup")
+        except WebhookError as exc:
+            print(f"[status] Startup alert failed: {exc}")
 
 async def load_extensions():
     await bot.load_extension("commands.music")
