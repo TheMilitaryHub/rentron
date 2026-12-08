@@ -2,7 +2,7 @@
 
 ## Branch path
 
-Use `local` for ordinary code and push it to GitHub. Promote reviewed changes `local` → `dev` → `main` with pull requests or merges. `dev` is an integration branch for now; it does not deploy until a separate Discord test application, test server, and VM state exist. `main` publishes a GHCR image but does not deploy automatically. The exception for documentation and agent instruction files can be handled by repository administrators; GitHub's ordinary branch rules cannot safely permit direct pushes by file path alone. Keep required PR checks for code on both `dev` and `main`.
+Use `local` for ordinary code and push it to GitHub. Promote reviewed changes `local` → `dev` → `main` with pull requests or merges. `dev` is an integration branch for now; it does not deploy until a separate Discord test application, test server, and VM state exist. A successful `main` CI run publishes a SHA-tagged GHCR image and triggers the production deploy workflow. The exception for documentation and agent instruction files can be handled by repository administrators; GitHub's ordinary branch rules cannot safely permit direct pushes by file path alone. Keep required PR checks for code on both `dev` and `main`.
 
 In GitHub repository **Settings → Rules → Rulesets**, create a branch ruleset targeting `dev` and `main`. Require a pull request, require the `verify` status check from **Rentron CI**, and block force pushes and deletion. If administrators need to make the stated documentation/agent-file exception, grant them ruleset bypass and use it only for those files; GitHub cannot enforce that file restriction on the bypass itself. A normal PR remains the safer way to update documentation.
 
@@ -12,7 +12,11 @@ The `Rentron CI` workflow runs standard-library tests and builds/imports the ima
 
 These commands are for an administrator logged into `maynard-doc-vm`. Confirm the host name is `maynard-doc-vm` and that Docker Compose is available. TVP uses the shared Compose project at `/mnt/containers/compose/docker-compose.yml` and keeps its `.env` under `/mnt/containers/tvp-bot`. Rentron deliberately uses its own Compose project and `/srv/rentron` storage. `/mnt/containers` is an NFS mount on this VM; keep Rentron's SQLite state on the local ext4 filesystem. Before pulling the image, confirm that the local filesystem has enough free space. At initial inspection it had only about 1.2 GB free, although the LVM volume group had about 39.5 GB unallocated. Expand the existing root logical volume/filesystem or otherwise provide sufficient local storage before proceeding. Do not prune TVP or other running services to make room.
 
-The existing `/opt/actions-runner` is registered only to `bjmaynard01/tvp_discord_bot`; GitHub cannot route Rentron jobs to it. The first release therefore uses the manual SSH commands below. A future Actions deploy needs a **second** runner for `TheMilitaryHub/rentron`, in its own directory and systemd service, with the custom label `rentron-prod`. Because this repository is public and the deploy runner would have Docker privileges, configure the repository's Actions and branch protections before registering that runner; GitHub warns that public-repository pull requests can run untrusted code on self-hosted runners. Prepare its directory with `sudo install -d -m 0755 -o bryan -g bryan /opt/actions-runner-rentron`, then switch to the unprivileged `bryan` user and work there. In the Rentron repository, go to **Settings → Actions → Runners → New self-hosted runner**, choose Linux x64, and use GitHub's current download and registration commands in that directory. Add `--labels rentron-prod` to its `config.sh` command. Keep the short-lived registration token in your shell; do not put it in chat or repository files. Install its service with `sudo ./svc.sh install bryan`, then start it with `sudo ./svc.sh start`. Leave the TVP runner alone. Confirm that the new runner is online in the Rentron repository before using the deployment workflow. The `bryan` user has passwordless `sudo docker` access on this VM, which the workflow needs.
+The existing `/opt/actions-runner` is registered only to `bjmaynard01/tvp_discord_bot`; GitHub cannot route Rentron jobs to it. The automatic deploy needs a **second** runner for `TheMilitaryHub/rentron`, in its own directory and systemd service, with the custom label `rentron-prod`. Because this repository is public and the deploy runner has Docker privileges, GitHub [warns against using self-hosted runners with public repositories](https://docs.github.com/en/actions/reference/security/secure-use). Before registering it, create an organization runner group named `rentron-production`, limited to this repository and to the selected workflow `TheMilitaryHub/rentron/.github/workflows/deploy.yml@refs/heads/main`. Require reviewed PRs and the CI `verify` check on `dev` and `main`; block force pushes and deletion. Restrict the `production` environment to `main`. If these restrictions cannot be enforced, keep using manual SSH releases and do not register a Docker-capable public-repository runner.
+
+The runner directory is already prepared as `/opt/actions-runner-rentron`, owned by `bryan`. In **TheMilitaryHub organization Settings → Actions → Runners → New self-hosted runner**, choose Linux x64, and run GitHub's current download and registration commands as `bryan` in that directory. Register at the organization URL with `--runnergroup rentron-production --labels rentron-prod`; a repository-level registration cannot join the organization group. Keep the short-lived registration token in your shell; do not put it in chat or repository files. Install its service with `sudo ./svc.sh install bryan`, then start it with `sudo ./svc.sh start`. Leave the TVP runner alone. Confirm that the new runner is online and in the restricted group before using the deployment workflow. The `bryan` user has passwordless `sudo docker` access on this VM, which the workflow needs.
+
+Create an incoming webhook in a private Discord operations channel. Save its URL only as `DISCORD_STATUS_WEBHOOK_URL` in `/srv/rentron/.env` with `sudoedit`; keep the file root-owned and mode `600`. The URL is a credential. It is not a GitHub Actions secret and must not appear in Actions logs, chat, or the repository. The workflow reads it through Docker on the VM. A missing or invalid URL stops deployment before the running bot is touched. The bot posts a startup alert after command setup and its control API are ready; the workflow posts a separate deploy alert after the new container is healthy. Neither alert includes member or application data, and Discord mentions are disabled.
 
 ```bash
 hostname -s
@@ -26,7 +30,7 @@ sudo chmod 600 /srv/rentron/.env
 sudoedit /srv/rentron/.env
 ```
 
-Copy the variable names from `.env_sample`. Replace the `0` placeholders for `HOME_GUILD_ID`, `STAFF_ROLE_ID`, `STAFF_REVIEW_CHANNEL_ID`, `TICKET_CATEGORY_ID`, `TICKET_LOG_CHANNEL_ID`, `VERIFIED_ROLE_ID`, and `PENDING_ROLE_ID` with real Discord IDs. Optional numeric IDs stay `0` when unused; do not leave them blank. Leave `DISCORD_BOT_TOKEN` empty until the guided cutover. `BOT_CONTROL_HOST` stays `127.0.0.1`, `BOT_CONTROL_TOKEN` can stay empty, and `SHELL_ALLOWED_USER_ID` should stay unset. Save the file with no quotes or spaces around `=`. Keep third-party credentials empty until each integration is ready. Confirm permissions with `sudo stat -c '%a %U:%G %n' /srv/rentron/.env /srv/rentron/state` without printing the file.
+Copy the variable names from `.env_sample`. Replace the `0` placeholders for `HOME_GUILD_ID`, `STAFF_ROLE_ID`, `STAFF_REVIEW_CHANNEL_ID`, `TICKET_CATEGORY_ID`, `TICKET_LOG_CHANNEL_ID`, `VERIFIED_ROLE_ID`, and `PENDING_ROLE_ID` with real Discord IDs. Optional numeric IDs stay `0` when unused; do not leave them blank. The initial token cutover is complete; preserve the current `DISCORD_BOT_TOKEN`. `BOT_CONTROL_HOST` stays `127.0.0.1`, `BOT_CONTROL_TOKEN` can stay empty, and `SHELL_ALLOWED_USER_ID` should stay unset. Save the file with no quotes or spaces around `=`. Keep third-party credentials empty until each integration is ready. Confirm permissions with `sudo stat -c '%a %U:%G %n' /srv/rentron/.env /srv/rentron/state` without printing the file.
 
 The container runs as UID 10001. The image stores source under `/app`, uses `/state` as its working directory, and links `/app/data` into persistent `/state/data`. The entrypoint copies tracked default JSON files only when absent. Files created after startup and root-level SQLite databases live under `/state`. No host port is published for the control API.
 
@@ -45,7 +49,7 @@ sudo install -m 0644 -o root -g root /tmp/rentron-compose.yaml /srv/rentron/comp
 sudo docker pull "$RENTRON_IMAGE"
 ```
 
-3. With `DISCORD_BOT_TOKEN` still empty, validate the core IDs and start a disposable, tokenless container. It may seed files under `/srv/rentron/state` but does not connect to Discord or replace any running bot:
+3. Validate the core IDs and start a disposable, tokenless container. The `-e DISCORD_BOT_TOKEN=` override prevents it from connecting to Discord, regardless of the live token in the VM `.env` file. It may seed files under `/srv/rentron/state` but does not replace the running bot:
 
 ```bash
 sudo docker run --rm --env-file /srv/rentron/.env -e DISCORD_BOT_TOKEN= --entrypoint python "$RENTRON_IMAGE" /app/deploy/preflight.py
@@ -53,7 +57,7 @@ sudo docker run --rm --env-file /srv/rentron/.env -e DISCORD_BOT_TOKEN= -v /srv/
 sudo env RENTRON_IMAGE="$RENTRON_IMAGE" RENTRON_ENV_FILE="$RENTRON_ENV_FILE" RENTRON_STATE_DIR="$RENTRON_STATE_DIR" docker compose -p rentron -f /srv/rentron/compose.yaml config -q
 ```
 
-4. After preflight passes, follow [the cutover guide](discord-cutover.md) to reset the token yourself and put it in `/srv/rentron/.env`. Then deploy the pinned image:
+4. After preflight passes, deploy the pinned image using the existing token in `/srv/rentron/.env`:
 
 ```bash
 sudo env RENTRON_IMAGE="$RENTRON_IMAGE" RENTRON_ENV_FILE="$RENTRON_ENV_FILE" RENTRON_STATE_DIR="$RENTRON_STATE_DIR" docker compose -p rentron -f /srv/rentron/compose.yaml up -d --no-deps --pull never rentron
@@ -66,7 +70,7 @@ sudo docker ps --filter name=rentron-rentron-1
 sudo docker logs --tail 100 rentron-rentron-1
 ```
 
-The future Actions workflow performs equivalent preflight/deploy steps after a dedicated Rentron runner is registered. A healthy container requires completed command sync and a listening loopback control API, not just an `Up` status.
+The Actions workflow runs automatically after the `Rentron CI` workflow succeeds for a `main` push. It ignores pull-request runs and old SHAs, validates the new image and webhook, makes a private state backup while Rentron is stopped, recreates only the Rentron container, waits for health, and posts the deploy alert. It attempts to restore the previous image if the release fails. You can also run **Deploy Rentron production → Run workflow** from `main` with `mode=preflight` or `mode=deploy` and the full current main SHA. A healthy container requires completed command sync and a listening loopback control API, not just an `Up` status.
 
 ## Backup and rollback
 
@@ -97,4 +101,4 @@ To roll back code, repeat the [manual SSH release](#manual-production-release-ov
 
 ## Future dev deployment
 
-Create a separate Discord application and test server for `dev`, then add a separate Compose project, state directory, and token on the VM. Only then change workflows so merges into `dev` deploy dev automatically and merges into `main` deploy production automatically. Never share one bot token or state directory between the two instances.
+Create a separate Discord application and test server for `dev`, then add a separate Compose project, state directory, and token on the VM. Only then add a `dev` deployment workflow. Never share one bot token or state directory between the two instances.
