@@ -8,6 +8,7 @@ copied from the source export.
 import argparse
 import json
 import os
+import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -67,15 +68,28 @@ class DiscordAPI:
             },
             method=method,
         )
-        try:
-            with urlopen(request, timeout=30) as response:
-                return json.load(response)
-        except HTTPError as exc:
-            status = exc.code
-            exc.close()
-            raise BootstrapError(f"Discord API returned HTTP {status} for {method} {path}") from None
-        except (URLError, TimeoutError, OSError):
-            raise BootstrapError(f"Discord API network error for {method} {path}") from None
+        for attempt in range(6):
+            try:
+                with urlopen(request, timeout=30) as response:
+                    return json.load(response)
+            except HTTPError as exc:
+                status = exc.code
+                if status == 429 and attempt < 5:
+                    try:
+                        delay = float(exc.headers.get("Retry-After", ""))
+                    except (TypeError, ValueError):
+                        try:
+                            delay = float(json.load(exc).get("retry_after", 1))
+                        except (ValueError, TypeError, OSError):
+                            delay = 1
+                    finally:
+                        exc.close()
+                    time.sleep(min(max(delay, 0.1), 60))
+                    continue
+                exc.close()
+                raise BootstrapError(f"Discord API returned HTTP {status} for {method} {path}") from None
+            except (URLError, TimeoutError, OSError):
+                raise BootstrapError(f"Discord API network error for {method} {path}") from None
 
     def get_bot_user(self):
         return self.request("GET", "/users/@me")

@@ -1,8 +1,12 @@
 import unittest
+from io import BytesIO
+from unittest.mock import patch
+from urllib.error import HTTPError
 
 from deploy.bootstrap_dev_server import (
     PRODUCTION_BOT_ID,
     BootstrapError,
+    DiscordAPI,
     bootstrap,
     build_blueprint,
 )
@@ -72,6 +76,24 @@ class FakeAPI:
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_discord_rate_limit_retries_after_requested_delay(self):
+        error = HTTPError(
+            "https://discord.com/api/v10/users/@me", 429, "rate limited",
+            {"Retry-After": "0.25"}, BytesIO(b'{"retry_after":0.25}'),
+        )
+
+        class Response:
+            def __enter__(self):
+                return BytesIO(b'{"id":"123"}')
+
+            def __exit__(self, *_args):
+                pass
+
+        with patch("deploy.bootstrap_dev_server.urlopen", side_effect=[error, Response()]) as request, patch("deploy.bootstrap_dev_server.time.sleep") as sleep:
+            self.assertEqual(DiscordAPI("dev-token").get_bot_user(), {"id": "123"})
+        self.assertEqual(request.call_count, 2)
+        sleep.assert_called_once_with(0.25)
+
     def test_blueprint_selects_only_safe_resources(self):
         blueprint = build_blueprint(source_export())
         self.assertEqual(tuple(blueprint["roles"]), ROLES)
