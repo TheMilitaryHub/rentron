@@ -1,0 +1,50 @@
+name: Deploy Rentron development
+
+on:
+  workflow_run:
+    workflows: [Rentron CI]
+    types: [completed]
+    branches: [dev]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Validate only, or deploy the published dev image
+        required: true
+        type: choice
+        options: [preflight, deploy]
+      sha:
+        description: Full 40-character current dev commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rentron-development
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'dev' &&
+       github.event.workflow_run.head_repository.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on:
+      group: rentron-development
+      labels: [self-hosted, linux, x64, rentron-dev]
+    environment: development
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate and release current dev image
+        env:
+          DEPLOY_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.sha }}
+          DEPLOY_MODE: ${{ github.event_name == 'workflow_run' && 'deploy' || inputs.mode }}
+        run: bash deploy/release-dev.sh "$DEPLOY_MODE" "$DEPLOY_SHA"

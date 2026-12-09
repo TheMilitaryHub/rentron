@@ -25,6 +25,12 @@ jobs:
           RENTRON_ENV_FILE: ${{ github.workspace }}/.env_sample
           RENTRON_STATE_DIR: /tmp/rentron-ci-state
         run: docker compose -f deploy/compose.yaml config --quiet
+      - name: Validate development Compose configuration
+        env:
+          RENTRON_IMAGE: rentron:ci
+          RENTRON_DEV_ENV_FILE: ${{ github.workspace }}/deploy/dev.env.sample
+          RENTRON_DEV_STATE_DIR: /tmp/rentron-dev-ci-state
+        run: docker compose -f deploy/compose.dev.yaml config --quiet
       - name: Build image
         run: docker build -t rentron:ci .
       - name: Check image startup without a Discord token
@@ -60,3 +66,26 @@ jobs:
           docker push "ghcr.io/themilitaryhub/rentron:sha-${GITHUB_SHA}"
           docker tag "ghcr.io/themilitaryhub/rentron:sha-${GITHUB_SHA}" ghcr.io/themilitaryhub/rentron:latest
           docker push ghcr.io/themilitaryhub/rentron:latest
+
+  publish-dev:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dev image
+        run: docker build -t "ghcr.io/themilitaryhub/rentron:dev-sha-${GITHUB_SHA}" .
+      - name: Verify exact dev image
+        run: |
+          docker run --rm --env-file .env_sample -e DISCORD_BOT_TOKEN= "ghcr.io/themilitaryhub/rentron:dev-sha-${GITHUB_SHA}" | tee smoke.log
+          grep -q 'Bot token not found' smoke.log
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push tested dev image
+        run: docker push "ghcr.io/themilitaryhub/rentron:dev-sha-${GITHUB_SHA}"

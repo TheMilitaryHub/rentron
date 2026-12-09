@@ -2,7 +2,7 @@
 
 ## Branch path
 
-Use `local` for ordinary code and push it to GitHub. Promote reviewed changes `local` → `dev` → `main` with pull requests or merges. `dev` is an integration branch for now; it does not deploy until a separate Discord test application, test server, and VM state exist. A successful `main` CI run publishes a SHA-tagged GHCR image and triggers the production deploy workflow. The exception for documentation and agent instruction files can be handled by repository administrators; GitHub's ordinary branch rules cannot safely permit direct pushes by file path alone. Keep required PR checks for code on both `dev` and `main`.
+Use `local` for ordinary code and push it to GitHub. Promote reviewed changes `local` → `dev` → `main` with pull requests or merges. The separate test bot and server now run on maynard-doc-fed; a successful `dev` CI run publishes a `dev-sha-<full-commit>` image and triggers its own deployment workflow. A successful `main` CI run publishes a SHA-tagged production image and triggers the production deploy workflow on maynard-doc-vm. The exception for documentation and agent instruction files can be handled by repository administrators; GitHub's ordinary branch rules cannot safely permit direct pushes by file path alone. Keep required PR checks for code on both `dev` and `main`.
 
 In GitHub repository **Settings → Rules → Rulesets**, create a branch ruleset targeting `dev` and `main`. Require a pull request, require the `verify` status check from **Rentron CI**, and block force pushes and deletion. If administrators need to make the stated documentation/agent-file exception, grant them ruleset bypass and use it only for those files; GitHub cannot enforce that file restriction on the bypass itself. A normal PR remains the safer way to update documentation.
 
@@ -99,6 +99,8 @@ sudo docker start rentron-rentron-1
 
 To roll back code, repeat the [manual SSH release](#manual-production-release-over-ssh) with the last known good published `main` SHA. Preserve `/srv/rentron/state` unless a data change requires a state restore. The newly rotated Discord token remains in `/srv/rentron/.env` throughout rollback.
 
-## Future dev deployment
+## Development deployment
 
-Create a separate Discord application and test server for `dev`, then add a separate Compose project, state directory, and token on the VM. Only then add a `dev` deployment workflow. Never share one bot token or state directory between the two instances.
+The separate `tmh_dev` server and `Rennybot_Dev` application are documented in [dev-server-setup.md](dev-server-setup.md). The bot runs as the `rentron-dev` Compose project on maynard-doc-fed, with its token, SQLite files, backups, and source export under `/srv/rentron-dev`. A dedicated organization runner in the `rentron-development` group handles only `.github/workflows/deploy-dev.yml@refs/heads/main`; it does not use the Ganteva runner or any production files.
+
+The dev release script checks that the image SHA is still the current `dev` tip, verifies the token belongs to the dev bot installed only in `tmh_dev`, makes a private state backup, replaces only the dev container, and waits for its health check. The workflow also offers manual `preflight` and `deploy` modes for the current dev SHA. Keep the runner group limited to `TheMilitaryHub/rentron` and that selected workflow. A public repository's Docker-capable self-hosted runner needs this restriction and reviewed branch changes before registration.
