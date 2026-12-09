@@ -22,7 +22,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: rentron-development
+  group: rentron-dev
   cancel-in-progress: false
 
 jobs:
@@ -35,7 +35,7 @@ jobs:
        github.event.workflow_run.head_repository.full_name == github.repository) ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on:
-      group: rentron-development
+      group: rentron-dev
       labels: [self-hosted, linux, x64, rentron-dev]
     environment: development
     steps:

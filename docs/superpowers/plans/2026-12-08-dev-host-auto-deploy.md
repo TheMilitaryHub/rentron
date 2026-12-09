@@ -14,7 +14,7 @@
 
 - Production stays on maynard-doc-vm and deploys only from `main`.
 - Dev runs only on maynard-doc-fed, in Compose project `rentron-dev` with private `/srv/rentron-dev` state and token.
-- The runner group is restricted to `TheMilitaryHub/rentron/.github/workflows/deploy-dev.yml@refs/heads/main`.
+- The `rentron-dev` runner group is restricted to `TheMilitaryHub/rentron/.github/workflows/deploy-dev.yml@refs/heads/main`.
 - Commit and push code only on `local`; promote through PRs to `dev` and `main`.
 
 ## Review Focus
