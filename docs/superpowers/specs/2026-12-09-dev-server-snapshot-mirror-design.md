@@ -33,3 +33,7 @@ The snapshot contains 109 roles, 146 channels, 27 member-specific overwrites acr
 ## Builder decisions
 
 Use a standalone Python CLI under `deploy/` with the existing standard-library Discord REST client pattern. Keep the migration off the production deployment path. The dry-run report is safe to share only after removing names and any private configuration values.
+
+## Dev entry correction found during testing
+
+The bot's join handler sends a captcha DM but does not grant or remove channel access. Discord's original dev `#general` and `General` voice channels had no `@everyone` deny, and several mirrored channels were also visible to a zero-role member. The dev gate now keeps only `#start-here` visible before approval, with an Apply button. The mirror overlays a View Channel deny on every source-public channel so future replays preserve that gate, and restores Verified visibility unless the source explicitly denies it. This is a dev-specific exception to the source permissions.

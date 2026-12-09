@@ -6,6 +6,7 @@ from deploy.mirror_dev_server import (
     channel_payload,
     classify_channels,
     comparable_channel_field,
+    dev_newcomer_overwrites,
     mapped_overwrites,
     public_to_everyone,
     role_order_drift,
@@ -18,6 +19,15 @@ class MirrorPolicyTests(unittest.TestCase):
     def test_rejects_wrong_source_guild(self):
         with self.assertRaises(MirrorError):
             validate_export({"guild_id": "wrong", "sections": {}})
+
+    def test_rejects_administrator_everyone_snapshot(self):
+        source = {"guild_id": "663035397416419351", "sections": {
+            key: {"ok": True, "data": [] if key in ("roles", "channels", "auto_moderation_rules") else {}}
+            for key in ("guild", "roles", "channels", "onboarding", "welcome_screen", "auto_moderation_rules")}}
+        source["sections"]["roles"]["data"] = [
+            {"id": "663035397416419351", "name": "@everyone", "permissions": "8"}]
+        with self.assertRaises(MirrorError):
+            validate_export(source)
 
     def test_excludes_live_tickets_and_personal_archive_chats(self):
         channels = [
@@ -84,13 +94,34 @@ class MirrorPolicyTests(unittest.TestCase):
         self.assertEqual(comparable_channel_field({"emoji_id": None, "emoji_name": "😀"},
                                                   "default_reaction_emoji"), {"emoji_name": "😀"})
 
-    def test_private_source_welcome_channel_is_not_public(self):
+    def test_welcome_channel_uses_own_overwrites_not_category(self):
         guild_id = "663035397416419351"
         category = {"id": "2", "name": "Private", "type": 4, "permission_overwrites": [
             {"id": guild_id, "type": 0, "allow": "0", "deny": "1024"}]}
         channel = {"id": "3", "name": "rules", "type": 0, "parent_id": "2",
                    "permission_overwrites": []}
+        self.assertTrue(public_to_everyone(channel, [category, channel], "1024"))
+        channel["permission_overwrites"] = [{"id": guild_id, "type": 0,
+                                             "allow": "0", "deny": "1024"}]
         self.assertFalse(public_to_everyone(channel, [category, channel], "1024"))
+
+    def test_dev_gate_survives_snapshot_replay(self):
+        mapping = {"663035397416419351": "1580067605975269486",
+                   "663038933789311016": "20"}
+        channel = {"id": "1", "name": "new-public-channel", "type": 0,
+                   "permission_overwrites": []}
+        result = dev_newcomer_overwrites(channel, [], mapping, "1024")
+        self.assertEqual(int(result[0]["deny"]) & 1024, 1024)
+        self.assertEqual(int(result[1]["allow"]) & 1024, 1024)
+        channel["permission_overwrites"] = [{"id": "663038933789311016", "type": 0,
+                                             "allow": "0", "deny": "1024"}]
+        result = dev_newcomer_overwrites(channel,
+                                          [{"id": "20", "type": 0, "allow": "0", "deny": "1024"}],
+                                          mapping, "1024")
+        self.assertEqual(len(result), 2)
+        by_id = {item["id"]: item for item in result}
+        self.assertEqual(int(by_id["20"]["deny"]) & 1024, 1024)
+        self.assertEqual(int(by_id["1580067605975269486"]["deny"]) & 1024, 1024)
 
     def test_role_order_drift_detects_tied_or_reversed_positions(self):
         source = [
