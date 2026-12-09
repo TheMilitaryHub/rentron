@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen
 SOURCE_GUILD_ID = "663035397416419351"
 DEV_GUILD_ID = "1580067605975269486"
 DEV_BOT_ID = "1580067978396049500"
+SOURCE_VERIFIED_ROLE_ID = "663038933789311016"
 API_BASE = "https://discord.com/api/v10"
 VIEW_CHANNEL = 1 << 10
 AUDITED_GENERAL_MEMBER_OVERWRITE_CHANNELS = {
@@ -39,6 +40,9 @@ GUILD_CHANNEL_FIELDS = (
     "afk_channel_id", "system_channel_id", "rules_channel_id",
     "public_updates_channel_id", "safety_alerts_channel_id",
 )
+MANUAL_COMMUNITY_CHANNEL_FIELDS = {
+    "rules_channel_id", "public_updates_channel_id", "safety_alerts_channel_id",
+}
 
 
 class MirrorError(Exception):
@@ -114,8 +118,11 @@ def validate_export(source):
         names = [key(x) for x in items]
         if len(names) != len(set(names)):
             raise MirrorError(f"Duplicate {label} names in source snapshot")
-    if not any(str(r.get("id")) == SOURCE_GUILD_ID for r in roles):
+    everyone = next((r for r in roles if str(r.get("id")) == SOURCE_GUILD_ID), None)
+    if everyone is None:
         raise MirrorError("Snapshot has no @everyone role")
+    if int(everyone.get("permissions", "0")) & 8:
+        raise MirrorError("Source @everyone has Administrator; channel gates would be bypassed")
 
 
 def classify_channels(channels):
@@ -151,7 +158,34 @@ def mapped_overwrites(channel, role_map):
     return result
 
 
-def channel_payload(channel, role_map, channel_map):
+def dev_newcomer_overwrites(channel, overwrites, role_map, everyone_permissions):
+    """Hide source-public channels from new members while preserving Verified access."""
+    if channel.get("type") == 4 or not public_to_everyone(channel, (), everyone_permissions):
+        return overwrites
+    everyone_id = role_map.get(SOURCE_GUILD_ID)
+    verified_id = role_map.get(SOURCE_VERIFIED_ROLE_ID)
+    if everyone_id != DEV_GUILD_ID or not verified_id:
+        raise MirrorError("Dev entry role mapping is incomplete")
+    result = [dict(item) for item in overwrites]
+    everyone = next((item for item in result if item["type"] == 0 and item["id"] == everyone_id), None)
+    if everyone is None:
+        everyone = {"id": everyone_id, "type": 0, "allow": "0", "deny": "0"}
+        result.append(everyone)
+    everyone["allow"] = str(int(everyone["allow"]) & ~VIEW_CHANNEL)
+    everyone["deny"] = str(int(everyone["deny"]) | VIEW_CHANNEL)
+    source_verified = next((item for item in channel.get("permission_overwrites", [])
+                            if item.get("type") == 0 and str(item.get("id")) == SOURCE_VERIFIED_ROLE_ID), None)
+    if not source_verified or not (int(source_verified.get("deny", "0")) & VIEW_CHANNEL):
+        verified = next((item for item in result if item["type"] == 0 and item["id"] == verified_id), None)
+        if verified is None:
+            verified = {"id": verified_id, "type": 0, "allow": "0", "deny": "0"}
+            result.append(verified)
+        verified["allow"] = str(int(verified["allow"]) | VIEW_CHANNEL)
+        verified["deny"] = str(int(verified["deny"]) & ~VIEW_CHANNEL)
+    return result
+
+
+def channel_payload(channel, role_map, channel_map, *, source_everyone_permissions="0"):
     payload = {key: channel[key] for key in CHANNEL_FIELDS if key in channel}
     parent_id = channel.get("parent_id")
     if parent_id:
@@ -160,7 +194,8 @@ def channel_payload(channel, role_map, channel_map):
         payload["parent_id"] = channel_map[str(parent_id)]
     elif channel.get("type") != 4:
         payload["parent_id"] = None
-    payload["permission_overwrites"] = mapped_overwrites(channel, role_map)
+    payload["permission_overwrites"] = dev_newcomer_overwrites(
+        channel, mapped_overwrites(channel, role_map), role_map, source_everyone_permissions)
     if channel.get("type") == 15:
         tags = []
         for tag in channel.get("available_tags", []):
@@ -304,6 +339,10 @@ def sync_roles(api, source, target, mapping, apply):
 
 def sync_channels(api, source, target, mapping, apply):
     included, skipped = classify_channels(_source_section(source, "channels"))
+    if any(channel["name"] == "start-here" for channel in included):
+        raise MirrorError("Source start-here would conflict with the dev entry channel")
+    everyone = next(role for role in _source_section(source, "roles")
+                    if str(role["id"]) == SOURCE_GUILD_ID)
     categories = [c for c in included if c["type"] == 4]
     children = [c for c in included if c["type"] != 4]
     channels = list(target["channels"])
@@ -320,7 +359,8 @@ def sync_channels(api, source, target, mapping, apply):
             changes["created"] += 1
             continue
         try:
-            payload = channel_payload(channel, mapping, mapping)
+            payload = channel_payload(channel, mapping, mapping,
+                                      source_everyone_permissions=everyone["permissions"])
         except MirrorError:
             if not apply:
                 continue
@@ -380,18 +420,13 @@ def automod_payload(rule, mapping):
 
 def public_to_everyone(channel, channels, everyone_permissions):
     visible = bool(int(everyone_permissions) & VIEW_CHANNEL)
-    by_id = {str(item["id"]): item for item in channels}
-    parent = by_id.get(str(channel.get("parent_id")))
-    for item in (parent, channel):
-        if item is None:
-            continue
-        overwrite = next((o for o in item.get("permission_overwrites", [])
-                          if o.get("type") == 0 and str(o.get("id")) == SOURCE_GUILD_ID), None)
-        if overwrite:
-            if int(overwrite.get("deny", "0")) & VIEW_CHANNEL:
-                visible = False
-            if int(overwrite.get("allow", "0")) & VIEW_CHANNEL:
-                visible = True
+    overwrite = next((o for o in channel.get("permission_overwrites", [])
+                      if o.get("type") == 0 and str(o.get("id")) == SOURCE_GUILD_ID), None)
+    if overwrite:
+        if int(overwrite.get("deny", "0")) & VIEW_CHANNEL:
+            visible = False
+        if int(overwrite.get("allow", "0")) & VIEW_CHANNEL:
+            visible = True
     return visible
 
 
@@ -407,6 +442,9 @@ def sync_settings(api, source, target, mapping, apply):
               if key in original and ("COMMUNITY" in features or key not in community_fields)}
     for key in GUILD_CHANNEL_FIELDS:
         if original.get(key):
+            if key in MANUAL_COMMUNITY_CHANNEL_FIELDS:
+                result["unavailable"].append(f"guild:{key}:manual-community-setup")
+                continue
             if key in community_fields and "COMMUNITY" not in features:
                 result["unavailable"].append(f"guild:{key}:enable-community")
                 continue
