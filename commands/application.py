@@ -6,6 +6,8 @@ from discord import app_commands, Interaction
 from discord.ext import commands
 from dotenv import load_dotenv
 from datetime import datetime, timedelta, timezone
+from utils.pending_role import assign_and_report_pending_role, pending_role_enabled
+from utils.submission_review import publish_review_after_submission
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(BASE_DIR / ".env")
@@ -1176,6 +1178,9 @@ class ApplicationFormView(discord.ui.View):
                 return
 
             staff_ch = guild.get_channel(STAFF_REVIEW_CHANNEL_ID)
+            if staff_ch is None:
+                await i.followup.send("Setup error: staff review channel not found.")
+                return
             data["discord_tag"] = str(i.user)
             data["discord_id"] = str(i.user.id)
             try:
@@ -1201,23 +1206,36 @@ class ApplicationFormView(discord.ui.View):
             embed = build_application_embed(data, i.user.id, user=i.user, member=member)
             embed.set_footer(text=f"{i.user} ({i.user.id})")
 
-            if staff_ch:
-                review_view = ApplicationReviewView(i.user.id, data)
-                review_msg = await staff_ch.send(embed=embed, view=review_view)
-                review_view.review_msg_id = review_msg.id
-                client = i.client
-                if client:
-                    try:
-                        client.add_view(review_view, message_id=review_msg.id)
-                    except Exception:
-                        pass
-                store_pending_application(review_msg.id, i.user.id, data)
+            review_view = ApplicationReviewView(i.user.id, data)
+            def record_submission(message_id):
+                store_pending_application(message_id, i.user.id, data)
+                mark_as_submitted(i.user.id, discord.utils.utcnow().isoformat())
 
-            mark_as_submitted(i.user.id, discord.utils.utcnow().isoformat())
+            async def grant_role():
+                return await assign_and_report_pending_role(
+                    guild, i.user.id, PENDING_ROLE_ID,
+                    enabled=pending_role_enabled(os.environ), staff_channel=staff_ch, member=member,
+                )
+
+            review_msg, role_status, controls_ready = await publish_review_after_submission(
+                staff_ch, embed, review_view, record_submission, grant_role,
+            )
+            client = i.client
+            if client and controls_ready:
+                try:
+                    client.add_view(review_view, message_id=review_msg.id)
+                except Exception:
+                    pass
             session_del(i.message.id)
 
             await i.message.edit(view=_disabled_form_view())
-            await i.followup.send("Submitted.")
+            if role_status in {"role_missing", "member_missing", "grant_failed"}:
+                await i.followup.send(
+                    "Submitted, but your Pending Application role could not be assigned "
+                    "automatically. Please ask staff to assign it."
+                )
+            else:
+                await i.followup.send("Submitted.")
 
         except Exception as e:
             log_application_error("application_submit", e)
