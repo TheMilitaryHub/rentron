@@ -37,7 +37,7 @@ The container runs as UID 10001. The image stores source under `/app`, uses `/st
 ## Manual production release over SSH
 
 1. Merge the reviewed change to `main` and wait for both jobs in **Rentron CI** to succeed. Copy the full `main` commit SHA from GitHub. On `maynard-doc-vm`, set `RELEASE_SHA` to that full 40-character value. Confirm it matches the published `main` commit before pulling.
-2. Fetch the Compose file from that exact commit and pull its matching image. The image is publicly readable from GHCR, so no registry credential is needed on the VM:
+2. Fetch the Compose file from that exact commit and pull its matching image. The GHCR package is private; Docker on maynard-doc-vm must have an authorized read-only registry login. The current root Docker account is authenticated, which the production workflow uses:
 
 ```bash
 RELEASE_SHA=<full-40-character-main-commit>
