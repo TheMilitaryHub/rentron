@@ -60,6 +60,8 @@ import utils.command_log as command_log
 import utils.bug_reporter as bug_reporter
 from utils.startup_gate import StartupGate
 from utils.status_webhook import WebhookError, send_from_environment
+from utils.pending_role import assign_and_report_pending_role, pending_role_enabled
+from utils.submission_review import publish_review_after_submission
 from ctypes.util import find_library
 
 
@@ -295,17 +297,30 @@ async def handle_control_submit(request: web.Request):
     embed.set_footer(text=f"{footer_tag} ({applicant_id})")
 
     review_view = ApplicationReviewView(applicant_id, application_data=merged)
-    review_msg = await staff_channel.send(embed=embed, view=review_view)
-    review_view.review_msg_id = review_msg.id
-    try:
-        bot.add_view(review_view, message_id=review_msg.id)
-    except Exception:
-        pass
-    store_pending_application(review_msg.id, applicant_id, merged)
-    mark_as_submitted(applicant_id, discord.utils.utcnow().isoformat())
+    def record_submission(message_id):
+        store_pending_application(message_id, applicant_id, merged)
+        mark_as_submitted(applicant_id, discord.utils.utcnow().isoformat())
+
+    async def grant_role():
+        return await assign_and_report_pending_role(
+            guild, applicant_id, application.PENDING_ROLE_ID,
+            enabled=pending_role_enabled(os.environ), staff_channel=staff_channel,
+            member=applicant_member,
+        )
+
+    review_msg, role_status, controls_ready = await publish_review_after_submission(
+        staff_channel, embed, review_view, record_submission, grant_role,
+    )
+    if controls_ready:
+        try:
+            bot.add_view(review_view, message_id=review_msg.id)
+        except Exception:
+            pass
 
     return web.json_response(
-        {"message": "Application submitted.", "messageId": review_msg.id, "userId": str(applicant_id)}
+        {"message": "Application submitted.", "messageId": review_msg.id,
+         "userId": str(applicant_id), "pendingRoleStatus": role_status,
+         "reviewControlsReady": controls_ready}
     )
 
 
