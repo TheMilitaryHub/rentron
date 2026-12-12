@@ -284,7 +284,7 @@ class EmojiImport(commands.Cog):
     @app_commands.default_permissions(manage_expressions=True)
     @app_commands.checks.has_permissions(manage_expressions=True)
     @app_commands.describe(
-        emojis="One or more custom emoji or Discord emoji CDN links",
+        emojis="Custom emoji, raw emoji IDs, or Discord emoji CDN links (commas/spaces allowed)",
         message="Message link, or message ID (use channel if elsewhere)",
         csv="UTF-8 CSV attachment with url,name headers",
         name="Optional destination name, only for one pasted emoji",

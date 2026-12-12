@@ -76,6 +76,24 @@ class ParseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "one"):
                 imp.parse_pasted(value, "override")
 
+    def test_raw_ids_single_lists_separators_and_mixed_inputs(self):
+        for text in [f"{ID}, {ID2}", f"{ID} {ID2}", f"{ID}\n{ID2}", f"<{ID}>, <{ID2}>"]:
+            with self.subTest(text=text):
+                batch = imp.parse_pasted(text)
+                self.assertEqual([c.source_id for c in batch], [ID, ID2])
+                self.assertEqual([c.name for c in batch], [f"emoji_{ID}", f"emoji_{ID2}"])
+        self.assertEqual(imp.parse_pasted(str(ID), "wave")[0].name, "wave")
+        mixed = imp.parse_pasted(f"{ID}, {URL}, <a:wave:{ID2}>")
+        self.assertEqual([c.source_id for c in mixed], [ID, ID, ID2])
+        for text in [f"{ID}, {ID2}", f"{ID}, {ID}"]:
+            with self.assertRaisesRegex(ValueError, "one"):
+                imp.parse_pasted(text, "wave")
+        for text in ["1234", "1" * 26, "+" + str(ID), str(ID) + "abc",
+                     "١" * 18, f"<<{ID}>>", f"<{ID}", f"{ID}>"]:
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                imp.parse_pasted(text)
+        self.assertTrue(imp.parse_csv(f"url,name\n{ID},wave\n".encode())[0].error)
+
     def test_reject_untrusted_or_malformed_inputs(self):
         for value in ["", "hello", "😀", URL.replace("https", "http"),
                       URL.replace("cdn.discordapp.com", "cdn.discordapp.com.evil.org"),
@@ -463,6 +481,21 @@ class InteractionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("1 added", result.followup.messages[-1][0])
         await self.click(view)
         self.assertEqual(len(self.guild.calls), 1)
+
+    async def test_raw_id_batch_uses_existing_preview_animation_and_duplicate_mapping(self):
+        with patch.object(imp, "download", AsyncMock(return_value=(image_bytes(True), True))):
+            ctx = await self.invoke(emojis=f"{ID}, {ID2}, {ID}")
+        view = self.view(ctx)
+        self.assertIsNotNone(view)
+        self.assertEqual([item.status for item in view.items], ["ready", "ready", "skip"])
+        self.assertEqual(self.guild.calls, [])
+        await self.click(view)
+        self.assertEqual(len(self.guild.calls), 2)
+        self.assertTrue(all(e.animated for e in self.guild.emojis))
+        self.assertEqual(set(self.store.mappings(self.guild.id)), {ID, ID2})
+        ctx = await self.invoke(emojis=f"{ID}, {ID2}")
+        self.assertIsNone(self.view(ctx))
+        self.assertIn("2 skipped", ctx.followup.messages[-1][0])
 
     async def test_cancel_timeout_and_noninitiator(self):
         ctx = await self.invoke(emojis=URL)
