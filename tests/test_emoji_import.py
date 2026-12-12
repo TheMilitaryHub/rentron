@@ -550,6 +550,21 @@ class InteractionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.guild.emojis[-1].animated)
         self.assertIn("Source server", result.followup.messages[-1][0])
 
+    async def test_known_animated_source_rejects_static_fallback_then_retries_as_animation(self):
+        self.server_source([emoji(ID, "dance", True)])
+        # Model a failed GIF retrieval followed by a successful static PNG fallback.
+        with patch.object(imp, "download", AsyncMock(return_value=(image_bytes(), False))):
+            ctx = await self.invoke(server_id=str(SERVER_ID))
+        self.assertIsNone(self.view(ctx))
+        self.assertIn("animated", ctx.followup.messages[-1][0])
+        self.assertEqual(self.guild.calls, [])
+        self.assertEqual(self.store.mappings(self.guild.id), {})
+        with patch.object(imp, "download", AsyncMock(return_value=(image_bytes(True), True))):
+            ctx = await self.invoke(server_id=str(SERVER_ID))
+        await self.click(self.view(ctx))
+        self.assertTrue(self.guild.emojis[0].animated)
+        self.assertIn(ID, self.store.mappings(self.guild.id))
+
     async def test_discoverable_server_preview_fallback_and_joined_fetch_failure(self):
         for joined in [False, True]:
             with self.subTest(joined=joined):

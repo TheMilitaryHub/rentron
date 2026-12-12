@@ -57,3 +57,7 @@ on the existing planner, and immutable server preview context carried into repor
   Focused whole-change review passed with no remaining actionable findings.
 - Production remains held; live member-server and Discoverable-source Discord
   smoke checks remain for the user after the dev deployment.
+- Before dev merge, added a regression for an animated source whose GIF retrieval
+  fails while PNG succeeds. Optional source animation metadata now prevents a
+  static fallback being created/mapped; a later successful GIF retry imports it.
+  Full suite grows to 127 tests (51 importer tests).
