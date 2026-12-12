@@ -31,7 +31,7 @@
 | **Calendar** | Google Calendar view via a service account |
 | **Minecraft** | Whitelist management and top-balance role sync |
 | **Resources** | Airtable-backed resource directory with a submission flow |
-| **Emoji** | `/yoink` previews custom emoji imports from pasted emoji/CDN links, messages, or CSV; `/importemoji` remains available |
+| **Emoji** | `/yoink` previews custom emoji imports from pasted emoji, raw IDs, CDN links, messages, or CSV; `/importemoji` remains available |
 
 ## Importing custom emoji
 
@@ -46,6 +46,8 @@ capacity. If the preview name becomes occupied, run a fresh preview for that ite
 Examples (replace the example IDs with real Discord IDs):
 
 ```text
+/yoink emojis:123456789012345678 name:hello
+/yoink emojis:123456789012345678, 123456789012345679, 123456789012345680
 /yoink emojis:<:wave:123456789012345678> name:hello
 /yoink emojis:<:wave:123456789012345678> <a:dance:123456789012345679>
 /yoink emojis:https://cdn.discordapp.com/emojis/123456789012345678.png
@@ -55,7 +57,9 @@ Examples (replace the example IDs with real Discord IDs):
 /yoink csv:<attach emoji-list.csv>
 ```
 
-Pasted lists may use spaces, commas or newlines. `name` only applies to a single
+Pasted lists may use spaces, commas or newlines and may mix raw emoji IDs, custom
+emoji and CDN links. Raw IDs must contain 15–25 ASCII digits; a single pair of angle
+brackets is optional. The bot builds the image URL automatically. `name` only applies to a single
 pasted item, before deduplication. Image links must use HTTPS on `cdn.discordapp.com`
 or `media.discordapp.net` with an `/emojis/ID.png`, `.gif`, `.webp`, `.jpg` or `.jpeg`
 path. Animation is detected from the image bytes, so a `.png` URL can still import
@@ -74,7 +78,7 @@ https://cdn.discordapp.com/emojis/123456789012345678.png,wave
 https://cdn.discordapp.com/emojis/123456789012345679.gif,
 ```
 
-A blank CSV name or a pasted CDN link uses `emoji_<source-ID>`. Names are sanitized
+A blank CSV name, raw ID or pasted CDN link uses `emoji_<source-ID>`. Names are sanitized
 to 2–32 ASCII letters, digits or underscores; a name with no usable characters is
 rejected. Conflicts use deterministic `_2`, `_3`, … suffixes. Invalid CSV rows are
 identified by row number in the preview; Import confirms only valid ready rows.

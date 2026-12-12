@@ -121,7 +121,10 @@ def parse_pasted(text: str, name: str | None = None) -> list[Candidate]:
             candidates.extend([Candidate(int(m[3]), m[2], f"item {len(candidates) + i + 1}")
                                for i, m in enumerate(matches)])
         else:
-            eid = _cdn_id(token.strip("<>"))
+            if re.fullmatch(r"(?:[0-9]{15,25}|<[0-9]{15,25}>)", token):
+                eid = int(token.strip("<>"))
+            else:
+                eid = _cdn_id(token.strip("<>"))
             candidates.append(Candidate(eid, f"emoji_{eid}", f"item {len(candidates) + 1}"))
     _bounded(candidates)
     if name is not None:
