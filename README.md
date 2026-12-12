@@ -84,6 +84,8 @@ includes **all discovered emoji**, beyond the 50-item limit for other inputs, an
 imports every ready item you confirm. Names and animation use the same validation,
 name-conflict suffixes and image-data checks. Empty sources show zero counts and
 an explanation without an Import button.
+If Discord identifies a source as animated but its GIF is unavailable, the item is
+rejected for retry instead of importing a static PNG fallback.
 
 Large servers may need several runs because capacity and time/rate limits still
 apply. Every item is accounted for in the private report, including deferred

@@ -307,7 +307,8 @@ class EmojiImport(commands.Cog):
                 else:
                     source, source_emojis, route = await self._resolve_server(server_id)
                     candidates = sorted(
-                        (Candidate(e.id, e.name or f"emoji_{e.id}", f"server emoji {e.id}") for e in source_emojis),
+                        (Candidate(e.id, e.name or f"emoji_{e.id}", f"server emoji {e.id}",
+                                   animated=bool(e.animated)) for e in source_emojis),
                         key=lambda c: c.source_id)
                     cursor = self.store.server_cursor(interaction.guild.id, source.id)
                     if cursor is not None:

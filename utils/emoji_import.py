@@ -51,6 +51,7 @@ class Candidate:
     name: str
     label: str
     error: str = ""
+    animated: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -330,6 +331,8 @@ async def prepare(guild, candidates, store, session, *, max_items=MAX_ITEMS,
                     raise ValueError("unsupported image format")
                 image.verify()
             animated = _is_animated_gif(data)
+            if candidate.animated is True and not animated:
+                raise ValueError("source is animated but its animated image is unavailable; rerun to retry")
             item = replace(item, name=name, data=data, animated=animated)
             if used[animated] >= guild.emoji_limit:
                 item = replace(item, status="skip", detail=f"{'animated' if animated else 'static'} slots full")
