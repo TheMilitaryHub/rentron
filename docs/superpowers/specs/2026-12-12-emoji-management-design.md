@@ -64,12 +64,17 @@ destination emoji, mappings, names and capacity. Only previously approved ready 
 may create; if a planned name has become occupied, skip and request a fresh preview.
 Refresh changes may skip items but never silently approve new ones or change names.
 
-Sequential creates respect discord.py's rate limiter, bounded by a 120-second batch
+Sequential creates respect discord.py's rate limiter, with a 120-second foreground
 deadline. Retry explicit short rate-limit waits up to three attempts; long waits stop
-further attempts. Individual failures preserve earlier successes and continue when
-safe. An in-flight create timeout is ambiguous: stop the batch and report that server
-state must be checked before retrying; do not invent a mapping. Successful mappings
-are committed immediately. Discord creation and SQLite cannot be one atomic
+further attempts. SDK reads are shielded and retained to prevent cancellation during
+discord.py 2.7.1's global 429 sleep from stranding the shared REST gate. A retained
+worker owns the per-server lock. At the deadline an in-flight create may finish in
+the background: report pending, stop remaining items, save any success before
+unlocking, and send a private final update when possible. Thus the deadline bounds
+the interaction wait, not settlement of an accepted SDK request. Individual definite
+failures preserve earlier successes and continue. Ambiguous transport/server failures
+stop the batch and warn to inspect server emoji before retrying. Do not invent a
+mapping. Successful mappings are committed immediately. Discord creation and SQLite cannot be one atomic
 transaction: a crash between them may leave an unmapped created emoji; document this
 limitation. Disk failures stop further creation and clearly identify the created ID.
 
