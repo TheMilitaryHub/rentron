@@ -31,12 +31,12 @@
 | **Calendar** | Google Calendar view via a service account |
 | **Minecraft** | Whitelist management and top-balance role sync |
 | **Resources** | Airtable-backed resource directory with a submission flow |
-| **Emoji** | `/yoink` previews custom emoji imports from pasted emoji, raw IDs, CDN links, messages, or CSV; `/importemoji` remains available |
+| **Emoji** | `/yoink` previews custom emoji imports from pasted emoji/raw IDs/CDN links, messages, CSV, or a server ID; `/importemoji` remains available |
 
 ## Importing custom emoji
 
 Run `/yoink` in the destination server with **exactly one** of `emojis`, `message`,
-or `csv`. Both you and the bot need **Manage Expressions**. Every import starts with
+`csv`, or `server_id`. Both you and the bot need **Manage Expressions**. Every import starts with
 a private preview listing source IDs, proposed names, animation, skips and rejected
 items. Only you can click **Import** or **Cancel**. Cancel or a two-minute preview
 timeout creates nothing. A bot restart invalidates pending previews; run the command
@@ -55,6 +55,7 @@ Examples (replace the example IDs with real Discord IDs):
 /yoink message:https://discord.com/channels/111111111111111111/222222222222222222/333333333333333333
 /yoink message:333333333333333333 channel:#emoji-source
 /yoink csv:<attach emoji-list.csv>
+/yoink server_id:223456789012345678
 ```
 
 Pasted lists may use spaces, commas or newlines and may mix raw emoji IDs, custom
@@ -69,6 +70,30 @@ View Channel and Read Message History in the source channel, and membership for 
 private thread unless Manage Threads permits access. Cross-server message links
 require both of you to be members of that source server.
 
+With `server_id`, the bot fetches the source server's **current** emoji list if it
+belongs to that server. Otherwise it tries Discord's official [guild preview
+endpoint](https://docs.discord.com/developers/resources/guild#get-guild-preview),
+which exposes emoji for Discoverable servers. A failed member-server lookup also
+tries this fallback. If neither route is accessible, the private error suggests
+pasted emoji, CDN links, or CSV. Server mode doesn't require you to belong to the
+source. `name` and `channel` cannot be used with `server_id`.
+
+The server preview identifies the source name/ID, total/static/animated emoji,
+duplicates and destination static/animated slots available at preview time. It
+includes **all discovered emoji**, beyond the 50-item limit for other inputs, and
+imports every ready item you confirm. Names and animation use the same validation,
+name-conflict suffixes and image-data checks. Empty sources show zero counts and
+an explanation without an Import button.
+
+Large servers may need several runs because capacity and time/rate limits still
+apply. Every item is accounted for in the private report, including deferred
+images and interrupted creates. Rerun the same `server_id` to continue; successful
+imports are skipped through the stored mappings. A persistent preparation cursor,
+separate for each destination/source server pair, rotates past attempted images
+so slow or failing early images cannot permanently block later sources. Cancelling
+a preview creates nothing, though the preparation cursor may advance. Freeing
+destination slots allows previously capacity-limited items to become eligible.
+
 CSV attachments must be UTF-8, at most 64 KiB, with exactly these headers (either
 order). Each nonblank row contains one Discord emoji CDN URL and a name:
 
@@ -82,8 +107,9 @@ A blank CSV name, raw ID or pasted CDN link uses `emoji_<source-ID>`. Names are 
 to 2–32 ASCII letters, digits or underscores; a name with no usable characters is
 rejected. Conflicts use deterministic `_2`, `_3`, … suffixes. Invalid CSV rows are
 identified by row number in the preview; Import confirms only valid ready rows.
-Malformed headers/CSV reject the submission. Submit at most 50 items per request;
-images must be at most 256 KiB. Large private reports are attached as text so every
+Malformed headers/CSV reject the submission. Pasted, message and CSV requests allow
+at most 50 items each; server-ID discovery considers the full fetched list.
+Images must be at most 256 KiB. Large private reports are attached as text so every
 item remains visible. Preview preparation and creation each have a two-minute work
 budget for the command's wait; slow CDN responses or Discord rate limits may require
 a smaller batch. If an accepted creation is still in flight at the deadline, it may
@@ -97,7 +123,8 @@ Individual failures preserve successful imports and appear in the final counts.
 and import logic. A bare message ID defaults to the current channel for both commands.
 
 Duplicate identity is tracked per destination server in `data/emoji_imports.db`,
-inside the existing persistent container state. Keep this database in state backups.
+inside the existing persistent container state, along with server preparation
+cursors. Keep this database in state backups.
 Sources already in the server or mapped to an existing imported emoji are skipped;
 deleting the mapped destination permits reimport. Matching names alone never prove
 a duplicate. Concurrent imports for a server are serialized; a busy confirmation
@@ -107,7 +134,8 @@ around creation may leave an unmapped emoji. The result warns when this is detec
 check server emoji before retrying an uncertain source.
 
 After Stephanie merges this branch into `dev`, validate with Rennybot_Dev in tmh_dev:
-check slash-command sync/headroom, all three input modes, static and animated imports,
+check slash-command sync/headroom, all four input modes, joined-server and Discoverable
+server discovery, static and animated imports,
 Cancel/timeout, permission denial, duplicate skips and delete/reimport. Confirm restart
 persistence and private result visibility. Production merge/deployment stays with Stephanie.
 

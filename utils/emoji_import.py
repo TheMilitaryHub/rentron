@@ -62,14 +62,27 @@ class Item:
     data: bytes = b""
     animated: bool = False
     destination_id: int | None = None
+    duplicate: bool = False
+    attempted: bool = False
 
 
-def validate_mode(*, emojis=None, message=None, csv=None, name=None, channel=None):
-    modes = {"emojis": emojis, "message": message, "csv": csv}
+@dataclass(frozen=True)
+class ServerContext:
+    source_id: int
+    source_name: str
+    route: str
+    static_count: int
+    animated_count: int
+    free_static: int
+    free_animated: int
+
+
+def validate_mode(*, emojis=None, message=None, csv=None, server_id=None, name=None, channel=None):
+    modes = {"emojis": emojis, "message": message, "csv": csv, "server_id": server_id}
     supplied = [key for key, value in modes.items() if value is not None]
     if len(supplied) != 1 or (isinstance(modes[supplied[0]], str)
                               and not modes[supplied[0]].strip()):
-        raise ValueError("Supply exactly one input: emojis, message, or csv.")
+        raise ValueError("Supply exactly one input: emojis, message, csv, or server_id.")
     mode = supplied[0]
     if name is not None and mode != "emojis":
         raise ValueError("A name override is only supported for one pasted emoji.")
@@ -101,11 +114,11 @@ def _cdn_id(value: str) -> int:
     return int(match[1])
 
 
-def _bounded(candidates):
+def _bounded(candidates, *, max_items=MAX_ITEMS):
     if not candidates:
         raise ValueError("No custom emoji supplied. Unicode emoji cannot be imported.")
-    if len(candidates) > MAX_ITEMS:
-        raise ValueError(f"Submit at most {MAX_ITEMS} emoji at a time.")
+    if max_items is not None and len(candidates) > max_items:
+        raise ValueError(f"Submit at most {max_items} emoji at a time.")
     return candidates
 
 
@@ -180,6 +193,21 @@ class ImportStore:
             con.execute("""CREATE TABLE IF NOT EXISTS emoji_imports (
                 guild_id TEXT NOT NULL, source_id TEXT NOT NULL,
                 destination_id TEXT NOT NULL, PRIMARY KEY (guild_id, source_id))""")
+            con.execute("""CREATE TABLE IF NOT EXISTS emoji_server_cursors (
+                guild_id TEXT NOT NULL, source_server_id TEXT NOT NULL,
+                cursor_id TEXT NOT NULL, PRIMARY KEY (guild_id, source_server_id))""")
+
+    def server_cursor(self, guild_id: int, source_server_id: int) -> int | None:
+        with closing(sqlite3.connect(self.path)) as con:
+            row = con.execute("SELECT cursor_id FROM emoji_server_cursors WHERE guild_id=? AND source_server_id=?",
+                              (str(guild_id), str(source_server_id))).fetchone()
+        return int(row[0]) if row else None
+
+    def record_server_cursor(self, guild_id: int, source_server_id: int, cursor_id: int):
+        with closing(sqlite3.connect(self.path)) as con, con:
+            con.execute("INSERT INTO emoji_server_cursors VALUES (?,?,?) "
+                        "ON CONFLICT(guild_id,source_server_id) DO UPDATE SET cursor_id=excluded.cursor_id",
+                        (str(guild_id), str(source_server_id), str(cursor_id)))
 
     def mappings(self, guild_id: int) -> dict[int, int]:
         with closing(sqlite3.connect(self.path)) as con:
@@ -260,9 +288,13 @@ def _state(emojis):
             {False: sum(not e.animated for e in emojis), True: sum(bool(e.animated) for e in emojis)})
 
 
-async def prepare(guild, candidates, store, session) -> list[Item]:
-    _bounded(candidates)
-    emojis = await discord_call(guild.fetch_emojis())
+async def prepare(guild, candidates, store, session, *, max_items=MAX_ITEMS,
+                  destination_emojis=None) -> list[Item]:
+    _bounded(candidates, max_items=max_items)
+    if destination_emojis is None:
+        async with asyncio.timeout(20):
+            destination_emojis = await discord_call(guild.fetch_emojis())
+    emojis = destination_emojis
     existing, taken, used = _state(emojis)
     mappings, seen, results = store.mappings(guild.id), set(), []
     deadline = asyncio.get_running_loop().time() + TIME_BUDGET
@@ -272,18 +304,20 @@ async def prepare(guild, candidates, store, session) -> list[Item]:
             results.append(replace(item, detail=candidate.error))
             continue
         if candidate.source_id in seen:
-            results.append(replace(item, status="skip", detail="duplicate source in this submission"))
+            results.append(replace(item, status="skip", detail="duplicate source in this submission", duplicate=True))
             continue
         seen.add(candidate.source_id)
         duplicate = _duplicate(candidate.source_id, existing, mappings)
         if duplicate:
-            results.append(replace(item, status="skip", detail=duplicate))
+            results.append(replace(item, status="skip", detail=duplicate, duplicate=True))
             continue
         try:
             name = safe_name(candidate.name, taken)
             remaining = deadline - asyncio.get_running_loop().time()
             if remaining <= 0:
-                raise ValueError("preview time budget exhausted; submit a smaller batch")
+                results.append(replace(item, status="deferred", detail="preview time budget exhausted; rerun to continue"))
+                continue
+            item = replace(item, attempted=True)
             async with asyncio.timeout(remaining):
                 got = await download(session, candidate)
             if not got:
@@ -305,7 +339,7 @@ async def prepare(guild, candidates, store, session) -> list[Item]:
                 note = f"rename {candidate.name!r} → {name!r}" if name != candidate.name else "name unchanged"
                 item = replace(item, status="ready", detail=f"{note}; {'animated' if animated else 'static'}")
         except TimeoutError:
-            item = replace(item, detail="preview timed out; submit a smaller batch")
+            item = replace(item, status="deferred", detail="preview timed out; rerun to continue")
         except Exception as exc:
             item = replace(item, detail=f"invalid image or name: {str(exc)[:160]}")
         results.append(item)
@@ -363,7 +397,7 @@ async def _execute(guild, items, store, reason, deadline, progress):
                 continue
             duplicate = _duplicate(item.candidate.source_id, existing, mappings)
             if duplicate:
-                results.append(replace(item, status="skip", detail=duplicate))
+                results.append(replace(item, status="skip", detail=duplicate, duplicate=True))
                 continue
             if not stop and (progress["stop"] or asyncio.get_running_loop().time() >= deadline):
                 stop = "time budget exhausted; run a new preview for remaining items"
