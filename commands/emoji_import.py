@@ -13,7 +13,7 @@ from discord import Interaction, app_commands
 from discord.ext import commands
 
 from utils.emoji_import import (
-    Candidate, EMOJI_RE, ImportStore, MAX_CSV_BYTES, MAX_ITEMS, TIME_BUDGET,
+    Candidate, EMOJI_RE, ImportStore, MAX_CSV_BYTES, MAX_ITEMS, ServerContext,
     discord_call, execute, parse_csv, parse_pasted, prepare, validate_mode,
 )
 
@@ -22,6 +22,7 @@ LINK_RE = re.compile(
     r"https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/channels/(\d+)/(\d+)/(\d+)/?"
 )
 STORE_PATH = Path(__file__).resolve().parents[1] / "data" / "emoji_imports.db"
+SERVER_LOOKUP_TIMEOUT = 10
 
 
 def extract_emojis(message: discord.Message) -> list[Candidate]:
@@ -49,16 +50,28 @@ def extract_emojis(message: discord.Message) -> list[Candidate]:
     return found
 
 
-def report_payload(items, *, preview=False):
+def report_payload(items, *, preview=False, context: ServerContext | None = None):
     counts = Counter(item.status for item in items)
     if preview:
         summary = (f"**Emoji import preview:** {counts['ready']} ready, "
-                   f"{counts['skip']} skipped, {counts['reject']} rejected.\n"
+                   f"{counts['skip']} skipped, {counts['reject']} rejected, {counts['deferred']} deferred.\n"
                    "Review all items below. Import confirms only ready items. "
                    "Cancel or wait two minutes to create nothing.")
     else:
         summary = (f"**Emoji import results:** {counts['ok']} added, {counts['skip']} skipped, "
-                   f"{counts['reject']} rejected, {counts['fail']} failed, {counts['pending']} pending.")
+                   f"{counts['reject']} rejected, {counts['fail']} failed, {counts['pending']} pending, "
+                   f"{counts['deferred']} deferred.")
+    if context is not None:
+        total = context.static_count + context.animated_count
+        source_name = discord.utils.escape_markdown(context.source_name)
+        summary += (f"\n**Source server:** {source_name} ({context.source_id}, {context.route})."
+                    f"\nSource emoji: {total} total — {context.static_count} static, {context.animated_count} animated."
+                    f"\nDuplicates: {sum(item.duplicate for item in items)}. "
+                    f"Destination slots available at preview: {context.free_static} static, {context.free_animated} animated."
+                    "\nAll ready emoji are included. Capacity and time/rate limits may stop this run; "
+                    "rerun server_id to continue, skipping successful imports.")
+        if total == 0:
+            summary += "\nThis source server has no custom emoji."
     lines = []
     for item in items:
         label = discord.utils.escape_markdown(item.candidate.label)
@@ -82,10 +95,11 @@ async def _private_error(interaction, message):
 
 
 class ImportPreview(discord.ui.View):
-    def __init__(self, cog, owner_id, guild_id, items, source_channel_id=None):
+    def __init__(self, cog, owner_id, guild_id, items, source_channel_id=None, *, context=None):
         super().__init__(timeout=120)
         self.cog, self.owner_id, self.guild_id = cog, owner_id, guild_id
         self.items, self.source_channel_id = items, source_channel_id
+        self.context = context
         self.state = "ready"
         self.message = None
 
@@ -128,12 +142,12 @@ class ImportPreview(discord.ui.View):
                     source = await discord_call(self.cog.bot.fetch_channel(self.source_channel_id))
                     await self.cog._source_permissions(source, self.owner_id)
             async def late_results(results):
-                await interaction.followup.send(**report_payload(results), ephemeral=True)
+                await interaction.followup.send(**report_payload(results, context=self.context), ephemeral=True)
             results = await execute(interaction.guild, self.items, self.cog.store,
                                     f"Emoji imported by user {self.owner_id} using /yoink",
                                     on_late_result=late_results)
             self.state = "imported"
-            await interaction.followup.send(**report_payload(results), ephemeral=True)
+            await interaction.followup.send(**report_payload(results, context=self.context), ephemeral=True)
         except Exception as exc:
             self.state = "failed"
             await self.cog._error(interaction, exc)
@@ -245,41 +259,96 @@ class EmojiImport(commands.Cog):
         await self._source_permissions(target, interaction.user.id)
         return await discord_call(target.fetch_message(message_id)), target.id
 
-    async def _start(self, interaction, *, emojis=None, message=None, csv=None, name=None, channel=None):
+    async def _resolve_server(self, server_id):
+        value = server_id.strip()
+        if not re.fullmatch(r"[0-9]{15,20}", value) or not 0 < int(value) < 2**64:
+            raise ValueError("Give a valid numeric source server ID (Copy Server ID in Discord).")
+        guild_id = int(value)
+        source = self.bot.get_guild(guild_id)
+        if source is not None:
+            try:
+                async with asyncio.timeout(SERVER_LOOKUP_TIMEOUT):
+                    emojis = await discord_call(source.fetch_emojis())
+                return source, emojis, "member server"
+            except (discord.HTTPException, discord.RateLimited, TimeoutError, aiohttp.ClientError, OSError):
+                pass
+        try:
+            async with asyncio.timeout(SERVER_LOOKUP_TIMEOUT):
+                source = await discord_call(self.bot.fetch_guild_preview(guild_id))
+            return source, list(source.emojis), "guild preview"
+        except (discord.HTTPException, discord.RateLimited, TimeoutError, aiohttp.ClientError, OSError) as exc:
+            raise ValueError(
+                "Server-ID import is unavailable for that server right now. The bot must belong "
+                "to it or Discord must expose its Discoverable guild preview. "
+                "Try pasted emoji, Discord emoji CDN links, or CSV instead; retry later if Discord is rate limited."
+            ) from exc
+
+    async def _start(self, interaction, *, emojis=None, message=None, csv=None, server_id=None,
+                     name=None, channel=None):
         await interaction.response.defer(ephemeral=True)
         view = None
         try:
-            async with asyncio.timeout(TIME_BUDGET + 30):
-                mode = validate_mode(emojis=emojis, message=message, csv=csv, name=name, channel=channel)
+            # Setup gets its own budget; a slow lookup must not discard the
+            # planner's complete ready/skipped/rejected/deferred accounting.
+            async with asyncio.timeout(60):
+                mode = validate_mode(emojis=emojis, message=message, csv=csv, server_id=server_id,
+                                     name=name, channel=channel)
                 await self._destination_permissions(interaction)
-                source_channel_id = None
+                source_channel_id, context, destination_emojis = None, None, None
                 if mode == "emojis":
                     candidates = parse_pasted(emojis, name)
                 elif mode == "csv":
                     if csv.size > MAX_CSV_BYTES:
                         raise ValueError("CSV attachment exceeds 64 KiB.")
                     candidates = parse_csv(await csv.read())
-                else:
+                elif mode == "message":
                     source, source_channel_id = await self._resolve_message(interaction, message, channel)
                     candidates = extract_emojis(source)
-                if not candidates:
+                else:
+                    source, source_emojis, route = await self._resolve_server(server_id)
+                    candidates = sorted(
+                        (Candidate(e.id, e.name or f"emoji_{e.id}", f"server emoji {e.id}") for e in source_emojis),
+                        key=lambda c: c.source_id)
+                    cursor = self.store.server_cursor(interaction.guild.id, source.id)
+                    if cursor is not None:
+                        candidates = ([c for c in candidates if c.source_id > cursor]
+                                      + [c for c in candidates if c.source_id <= cursor])
+                    destination_emojis = await discord_call(interaction.guild.fetch_emojis())
+                    static = sum(not e.animated for e in source_emojis)
+                    used_static = sum(not e.animated for e in destination_emojis)
+                    used_animated = sum(bool(e.animated) for e in destination_emojis)
+                    context = ServerContext(source.id, source.name, route, static, len(source_emojis) - static,
+                                            max(0, interaction.guild.emoji_limit - used_static),
+                                            max(0, interaction.guild.emoji_limit - used_animated))
+                if not candidates and mode != "server_id":
                     raise ValueError("No custom emoji found. Default emoji like 😀 cannot be imported.")
-                if len(candidates) > MAX_ITEMS:
+                if mode != "server_id" and len(candidates) > MAX_ITEMS:
                     raise ValueError(f"Submit at most {MAX_ITEMS} emoji at a time.")
+            items = []
+            if candidates:
                 async with aiohttp.ClientSession() as session:
-                    items = await prepare(interaction.guild, candidates, self.store, session)
-                if any(item.status == "ready" for item in items):
-                    view = ImportPreview(self, interaction.user.id, interaction.guild.id, items, source_channel_id)
-                sent = await interaction.followup.send(**report_payload(items, preview=True),
+                    items = await prepare(interaction.guild, candidates, self.store, session,
+                                          max_items=None if mode == "server_id" else MAX_ITEMS,
+                                          destination_emojis=destination_emojis)
+            if context is not None:
+                attempted = [item for item in items if item.attempted]
+                if attempted:
+                    self.store.record_server_cursor(interaction.guild.id, context.source_id,
+                                                    attempted[-1].candidate.source_id)
+            if any(item.status == "ready" for item in items):
+                view = ImportPreview(self, interaction.user.id, interaction.guild.id, items,
+                                     source_channel_id, context=context)
+            async with asyncio.timeout(15):
+                sent = await interaction.followup.send(**report_payload(items, preview=True, context=context),
                                                        view=view, ephemeral=True, wait=True)
-                if view is not None:
-                    view.message = sent
+            if view is not None:
+                view.message = sent
         except Exception as exc:
             if view is not None:
                 view._finish("failed")
             await self._error(interaction, exc)
 
-    @app_commands.command(name="yoink", description="Preview and import custom emoji, message emoji, or a CSV list")
+    @app_commands.command(name="yoink", description="Preview and import emoji from pasted input, messages, CSV, or a server ID")
     @app_commands.guild_only()
     @app_commands.default_permissions(manage_expressions=True)
     @app_commands.checks.has_permissions(manage_expressions=True)
@@ -289,11 +358,14 @@ class EmojiImport(commands.Cog):
         csv="UTF-8 CSV attachment with url,name headers",
         name="Optional destination name, only for one pasted emoji",
         channel="Source channel for a bare message ID",
+        server_id="Source server ID: import its emoji (bot membership or Discoverable preview required)",
     )
     async def yoink(self, interaction: Interaction, emojis: str | None = None,
                     message: str | None = None, csv: discord.Attachment | None = None,
-                    name: str | None = None, channel: discord.TextChannel | None = None):
-        await self._start(interaction, emojis=emojis, message=message, csv=csv, name=name, channel=channel)
+                    name: str | None = None, channel: discord.TextChannel | None = None,
+                    server_id: str | None = None):
+        await self._start(interaction, emojis=emojis, message=message, csv=csv, server_id=server_id,
+                          name=name, channel=channel)
 
     @app_commands.command(name="importemoji", description="Preview and copy custom emoji from a message into this server")
     @app_commands.guild_only()
