@@ -5,3 +5,4 @@
 - Startup alerts show the Rentron version, build commit, and release notes.
 - Dev builds can post startup alerts to the separate test server.
 - `/yoink` lets members with Manage Expressions preview and import custom emoji from raw emoji IDs (single or comma-separated lists), Discord CDN links, pasted emoji, messages, or CSV files.
+- `/yoink server_id:` imports from bot-joined or Discoverable servers, with full-list previews, capacity counts and resumable preparation for large servers.

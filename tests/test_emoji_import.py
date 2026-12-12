@@ -15,6 +15,7 @@ from utils import emoji_import as imp
 ID = 123456789012345678
 ID2 = ID + 1
 URL = f"https://cdn.discordapp.com/emojis/{ID}.png"
+SERVER_ID = 223456789012345678
 
 
 def image_bytes(animated=False):
@@ -54,6 +55,15 @@ class Guild:
 
 
 class ParseTests(unittest.TestCase):
+    def test_server_mode_is_exclusive_and_rejects_unrelated_modifiers(self):
+        self.assertEqual(imp.validate_mode(server_id=str(SERVER_ID)), "server_id")
+        for kwargs in [{"emojis": URL}, {"message": "123"}, {"csv": object()},
+                       {"name": "wave"}, {"channel": object()}]:
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                imp.validate_mode(server_id=str(SERVER_ID), **kwargs)
+        with self.assertRaises(ValueError):
+            imp.validate_mode(server_id="")
+
     def test_all_modes_and_mutual_exclusion(self):
         for kwargs, expected in [({"emojis": URL}, "emojis"),
                                  ({"message": "123"}, "message"),
@@ -150,6 +160,14 @@ class ImportTests(unittest.IsolatedAsyncioTestCase):
 
     async def run_import(self, items):
         return await imp.execute(self.guild, items, self.store, "test requester")
+
+    async def test_server_cursor_persists_and_is_isolated_from_mappings_and_other_servers(self):
+        self.store.record_server_cursor(1, SERVER_ID, ID)
+        fresh = imp.ImportStore(self.store.path)
+        self.assertEqual(fresh.server_cursor(1, SERVER_ID), ID)
+        self.assertIsNone(fresh.server_cursor(2, SERVER_ID))
+        self.assertIsNone(fresh.server_cursor(1, SERVER_ID + 1))
+        self.assertEqual(fresh.mappings(1), {})
 
     async def test_preview_dedup_and_no_creation(self):
         items = await self.plan(f"{URL} {URL}")
@@ -496,6 +514,201 @@ class InteractionTests(unittest.IsolatedAsyncioTestCase):
         ctx = await self.invoke(emojis=f"{ID}, {ID2}")
         self.assertIsNone(self.view(ctx))
         self.assertIn("2 skipped", ctx.followup.messages[-1][0])
+
+    def server_source(self, emojis, *, joined=True, name="Source server"):
+        source = NS(id=SERVER_ID, name=name, emojis=[],
+                    fetch_emojis=AsyncMock(return_value=list(emojis)))
+        self.bot.get_guild = Mock(return_value=source if joined else None)
+        self.bot.fetch_guild_preview = AsyncMock(return_value=NS(
+            id=SERVER_ID, name=name, emojis=list(emojis), features=["DISCOVERABLE"]))
+        return source
+
+    async def test_joined_server_uses_current_list_and_private_capacity_preview(self):
+        source = self.server_source([emoji(ID, "wave"), emoji(ID2, "dance", True)])
+        self.guild.emojis = [emoji(777, "existing")]
+        self.guild.fetch_emojis = AsyncMock(wraps=self.guild.fetch_emojis)
+        self.store.record(self.guild.id, ID, 777)
+        with patch.object(imp, "download", AsyncMock(return_value=(image_bytes(True), True))):
+            ctx = await self.invoke(server_id=str(SERVER_ID))
+        view = self.view(ctx)
+        self.assertIsNotNone(view)
+        self.assertEqual([i.status for i in view.items], ["skip", "ready"])
+        body = ctx.followup.messages[-1][0]
+        self.assertIn("Source server", body)
+        self.assertIn(str(SERVER_ID), body)
+        self.assertIn("2 total", body)
+        self.assertIn("1 static, 1 animated", body)
+        self.assertIn("Duplicates: 1", body)
+        self.assertIn("49 static, 50 animated", body)
+        self.assertTrue(ctx.followup.messages[-1][1]["ephemeral"])
+        self.assertEqual(self.guild.calls, [])
+        source.fetch_emojis.assert_awaited_once()
+        self.bot.fetch_guild_preview.assert_not_awaited()
+        self.guild.fetch_emojis.assert_awaited_once()
+        result = await self.click(view)
+        self.assertEqual(self.guild.calls[0][0], "dance")
+        self.assertTrue(self.guild.emojis[-1].animated)
+        self.assertIn("Source server", result.followup.messages[-1][0])
+
+    async def test_known_animated_source_rejects_static_fallback_then_retries_as_animation(self):
+        self.server_source([emoji(ID, "dance", True)])
+        # Model a failed GIF retrieval followed by a successful static PNG fallback.
+        with patch.object(imp, "download", AsyncMock(return_value=(image_bytes(), False))):
+            ctx = await self.invoke(server_id=str(SERVER_ID))
+        self.assertIsNone(self.view(ctx))
+        self.assertIn("animated", ctx.followup.messages[-1][0])
+        self.assertEqual(self.guild.calls, [])
+        self.assertEqual(self.store.mappings(self.guild.id), {})
+        with patch.object(imp, "download", AsyncMock(return_value=(image_bytes(True), True))):
+            ctx = await self.invoke(server_id=str(SERVER_ID))
+        await self.click(self.view(ctx))
+        self.assertTrue(self.guild.emojis[0].animated)
+        self.assertIn(ID, self.store.mappings(self.guild.id))
+
+    async def test_discoverable_server_preview_fallback_and_joined_fetch_failure(self):
+        for joined in [False, True]:
+            with self.subTest(joined=joined):
+                source = self.server_source([emoji(ID, "wave")], joined=joined)
+                if joined:
+                    source.fetch_emojis.side_effect = discord.Forbidden(NS(status=403, reason="denied"), "denied")
+                ctx = await self.invoke(server_id=str(SERVER_ID))
+                self.assertIsNotNone(self.view(ctx))
+                self.assertIn("guild preview", ctx.followup.messages[-1][0])
+                self.bot.fetch_guild_preview.assert_awaited_once_with(SERVER_ID)
+
+    async def test_unavailable_and_empty_server_have_useful_private_results(self):
+        for joined in [False, True]:
+            source = self.server_source([], joined=joined)
+            source.fetch_emojis.side_effect = discord.Forbidden(NS(status=403, reason="denied"), "denied")
+            self.bot.fetch_guild_preview.side_effect = discord.NotFound(NS(status=404, reason="missing"), "missing")
+            ctx = await self.invoke(server_id=str(SERVER_ID))
+            self.assertIsNone(self.view(ctx))
+            body = ctx.followup.messages[-1][0]
+            self.assertIn("Server-ID import is unavailable", body)
+            self.assertIn("pasted emoji", body)
+            self.assertIn("CDN links", body)
+            self.assertIn("CSV", body)
+        self.server_source([])
+        ctx = await self.invoke(server_id=str(SERVER_ID))
+        self.assertIsNone(self.view(ctx))
+        self.assertIn("0 total", ctx.followup.messages[-1][0])
+        self.assertIn("no custom emoji", ctx.followup.messages[-1][0].lower())
+        self.assertEqual(self.guild.calls, [])
+
+    async def test_server_id_validation_and_destination_permissions(self):
+        self.server_source([emoji(ID)])
+        for sid in ["", "12", "not-id", "1" * 26, "١" * 18, str(2**64)]:
+            with self.subTest(sid=sid):
+                ctx = await self.invoke(server_id=sid)
+                self.assertIsNone(self.view(ctx))
+                self.assertTrue(ctx.followup.messages[-1][0])
+        self.bot.get_guild.assert_not_called()
+        self.bot.fetch_guild_preview.assert_not_awaited()
+        self.guild.members[42].guild_permissions.manage_expressions = False
+        ctx = await self.invoke(server_id=str(SERVER_ID))
+        self.assertIn("Manage Expressions", ctx.followup.messages[-1][0])
+        self.bot.get_guild.assert_not_called()
+
+    async def test_server_discovery_timeout_falls_back_without_cancelling_sdk_read(self):
+        source = self.server_source([emoji(ID)], joined=True)
+        completed = asyncio.Event()
+        async def delayed():
+            await asyncio.sleep(0.02)
+            completed.set()
+            return [emoji(ID)]
+        source.fetch_emojis.side_effect = delayed
+        with patch("commands.emoji_import.SERVER_LOOKUP_TIMEOUT", 0.005):
+            ctx = await self.invoke(server_id=str(SERVER_ID))
+        self.assertIsNotNone(self.view(ctx))
+        self.assertIn("guild preview", ctx.followup.messages[-1][0])
+        await asyncio.wait_for(completed.wait(), timeout=1)
+
+    async def test_server_name_is_escaped_and_confirmation_rechecks_capacity(self):
+        self.server_source([emoji(ID, "wave")], name="**Source** @everyone")
+        ctx = await self.invoke(server_id=str(SERVER_ID))
+        body, payload = ctx.followup.messages[-1]
+        self.assertIn(r"\*\*Source\*\*", body)
+        self.assertFalse(payload["allowed_mentions"].everyone)
+        self.guild.emoji_limit = 1
+        self.guild.emojis = [emoji(777, "existing")]
+        result = await self.click(self.view(ctx))
+        self.assertEqual(self.guild.calls, [])
+        self.assertIn("slots now full", result.followup.messages[-1][0])
+
+    async def test_server_imports_more_than_fifty_and_reruns_skip_successes(self):
+        self.guild.emoji_limit = 100
+        sources = [emoji(ID + n, f"wave_{n}") for n in range(61)]
+        self.server_source(sources)
+        ctx = await self.invoke(server_id=str(SERVER_ID))
+        view = self.view(ctx)
+        self.assertIsNotNone(view)
+        self.assertEqual(len(view.items), 61)
+        self.assertTrue(all(i.status == "ready" for i in view.items))
+        self.assertIn("61 total", ctx.followup.messages[-1][0])
+        await self.click(view)
+        self.assertEqual(len(self.guild.calls), 61)
+        self.assertEqual([c[0] for c in self.guild.calls], [f"wave_{n}" for n in range(61)])
+        ctx = await self.invoke(server_id=str(SERVER_ID))
+        self.assertIsNone(self.view(ctx))
+        self.assertIn("61 skipped", ctx.followup.messages[-1][0])
+        self.assertIn("Duplicates: 61", ctx.followup.messages[-1][0])
+
+    async def test_server_capacity_names_cancel_timeout_and_name_conflicts(self):
+        self.guild.emoji_limit = 1
+        self.guild.emojis = [emoji(777, "wave")]
+        self.server_source([emoji(ID, "wave"), emoji(ID2, "wave", True)])
+        async def images(session, candidate):
+            animated = candidate.source_id == ID2
+            return image_bytes(animated), animated
+        with patch.object(imp, "download", side_effect=images):
+            ctx = await self.invoke(server_id=str(SERVER_ID))
+        view = self.view(ctx)
+        self.assertEqual([i.status for i in view.items], ["skip", "ready"])
+        self.assertEqual(view.items[1].name, "wave_2")
+        self.assertIn("0 static, 1 animated", ctx.followup.messages[-1][0])
+        await self.click(view, "Cancel")
+        self.assertEqual(self.guild.calls, [])
+        with patch.object(imp, "download", side_effect=images):
+            ctx = await self.invoke(server_id=str(SERVER_ID))
+        await self.view(ctx).on_timeout()
+        self.assertEqual(self.guild.calls, [])
+
+    async def test_server_rate_limit_partial_import_then_resume(self):
+        self.server_source([emoji(ID + n, f"wave_{n}") for n in range(3)])
+        limited = discord.HTTPException(NS(status=429, reason="limited"), "limited")
+        limited.retry_after = 100
+        self.guild.errors = [None, limited]
+        first = await self.invoke(server_id=str(SERVER_ID))
+        result = await self.click(self.view(first))
+        self.assertIn("1 added", result.followup.messages[-1][0])
+        self.assertIn("rate limited", result.followup.messages[-1][0])
+        again = await self.invoke(server_id=str(SERVER_ID))
+        self.assertEqual([i.status for i in self.view(again).items], ["skip", "ready", "ready"])
+        await self.click(self.view(again))
+        self.assertEqual(len(self.guild.emojis), 3)
+        self.assertEqual(set(self.store.mappings(self.guild.id)), {ID, ID + 1, ID + 2})
+
+    async def test_server_preparation_timeout_cursor_survives_and_reaches_later_items(self):
+        self.server_source([emoji(ID, "slow"), emoji(ID2, "fast")])
+        downloaded = []
+        async def images(session, candidate):
+            downloaded.append(candidate.source_id)
+            if candidate.source_id == ID:
+                await asyncio.sleep(0.1)
+            return image_bytes(), False
+        with patch.object(imp, "TIME_BUDGET", 0.02), patch.object(imp, "download", side_effect=images):
+            ctx = await self.invoke(server_id=str(SERVER_ID))
+        self.assertIsNone(self.view(ctx))
+        self.assertIn("deferred", ctx.followup.messages[-1][0])
+        self.cog.store = imp.ImportStore(self.store.path)
+        with patch.object(imp, "TIME_BUDGET", 0.02), patch.object(imp, "download", side_effect=images):
+            ctx = await self.invoke(server_id=str(SERVER_ID))
+        view = self.view(ctx)
+        self.assertIsNotNone(view)
+        self.assertEqual(view.items[0].candidate.source_id, ID2)
+        self.assertEqual(view.items[0].status, "ready")
+        await self.click(view)
+        self.assertEqual(self.store.mappings(self.guild.id)[ID2], self.guild.emojis[0].id)
 
     async def test_cancel_timeout_and_noninitiator(self):
         ctx = await self.invoke(emojis=URL)
