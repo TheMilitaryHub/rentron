@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - The startup alert with release notes is posted once per build; restarting the same build no longer repeats it (Uptime Kuma reports restarts and outages).
+- Nightly off-host backups: `deploy/state_snapshot.py` takes a consistent copy of `/state` while the bot runs (SQLite online backup, integrity check, checksum manifest), and `deploy/backup-rentron.sh` stores it with `.env` and `compose.yaml` in an encrypted restic repository on the NAS, applies 14 daily / 8 weekly / 6 monthly retention and keeps the newest 10 local deploy archives.
 
 ## [0.3.0] - 2026-12-13
 
