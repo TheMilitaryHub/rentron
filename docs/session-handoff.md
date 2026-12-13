@@ -1,106 +1,116 @@
-# Rentron session handoff — December 12, 2026
+# Rentron session handoff — December 13, 2026
 
-This is a point-in-time closeout. Recheck GitHub heads and both hosts before
+This is a point-in-time snapshot. Recheck GitHub heads and both hosts before
 acting. The controlled repository is **TheMilitaryHub/rentron**;
 **Rennygayde-exe/rentron** is the upstream fork source. Follow [AGENTS.md](../AGENTS.md)
-and [deployment.md](deployment.md). Ordinary work belongs on `local`, promoted
-through PRs `local` → `dev` → `main`.
+and [deployment.md](deployment.md). Ordinary work happens on `local` (or a short
+feature branch merged into `local`) and is promoted through PRs `local` → `dev` → `main`.
 
-## Released baseline
+## Released baseline: v0.2.2
 
-[PR #41](https://github.com/TheMilitaryHub/rentron/pull/41) is merged. Version
-**0.2.0** is deployed in production; CSV export and configurable import limits
-are available. No open PRs were present at the closeout audit.
-
-| Environment | Verified image commit | Host / Compose project | Active import item limit |
+| Environment | Running image | Host / Compose project | Disk at handoff |
 |---|---|---|---|
-| Production | `a15da4ce985aadb2ba785d1e81d35b23baeb1cb3` (`main`, image `ghcr.io/themilitaryhub/rentron:sha-a15da4ce985aadb2ba785d1e81d35b23baeb1cb3`) | maynard-doc-vm / `rentron` | 250 |
-| Development | `ede54334459487e1fb796eb0338472e02a732e6c` (`dev`, image `ghcr.io/themilitaryhub/rentron:dev-sha-ede54334459487e1fb796eb0338472e02a732e6c`) | maynard-doc-fed / `rentron-dev` | 75 |
+| Production | `ghcr.io/themilitaryhub/rentron:sha-6076fdb11ca3cdce0be62f4f117c7f495f996de6` (`main`) | maynard-doc-vm / `rentron` | 59 GB root, 18 GB free |
+| Development | `ghcr.io/themilitaryhub/rentron:dev-sha-6020dcc13dec2d8ac16870472ab67504fb9415ea` (`dev`) | maynard-doc-fed / `rentron-dev` | 55 GB root, 40 GB free |
 
-Both containers were healthy. Read-only checks verified the exact Compose
-projects, `/state` mounts, private environment-file permissions (600), running
-environment and cog settings, CSV item boundaries (250 accepted / 251 rejected
-in production; 75 / 76 in dev), and completed Discord guild command sync.
-No emoji, application data or host settings were changed during closeout.
+Both containers were healthy, logged in, completed guild command sync and had
+**zero ERROR lines** since startup. Each host holds only its current and previous
+Rentron image. Successful runs: [main CI](https://github.com/TheMilitaryHub/rentron/actions/runs/49159054645),
+[production deploy](https://github.com/TheMilitaryHub/rentron/actions/runs/49159471681),
+[dev CI](https://github.com/TheMilitaryHub/rentron/actions/runs/49158805854),
+[dev deploy](https://github.com/TheMilitaryHub/rentron/actions/runs/49156885667).
+Local suite: **196 tests passed**.
 
-- [Production CI](https://github.com/TheMilitaryHub/rentron/actions/runs/49042069262): success.
-- [Production deployment](https://github.com/TheMilitaryHub/rentron/actions/runs/49042396083): success.
-- [Latest dev CI](https://github.com/TheMilitaryHub/rentron/actions/runs/49041204343): success.
-- [Latest dev deployment](https://github.com/TheMilitaryHub/rentron/actions/runs/49041526463): success.
-- Full local suite rerun: **162 tests passed** using
-  `/tmp/rentron-emoji-venv/bin/python -m unittest discover -s tests -v`.
+## What changed this session (PRs #42–#49)
 
-Private configuration/state remain separate under `/srv/rentron` and
-`/srv/rentron-dev`. Production's environment was backed up privately before its
-250-item setting was saved. Do not print tokens, webhooks, private exports,
-SQLite contents or full environment files.
+See [CHANGELOG.md](../CHANGELOG.md) for release notes.
+
+**v0.2.1: Phase 0 hardening (#42, #44; promoted by #43, #45, #46)**
+
+- Authorization by ID only: `utils/permissions.py` (`is_staff`, `is_operator`) backs
+  `/restart_bot`, `/blackbird`, `/say`, ticket close/claim and `/gitissue`.
+  `BOT_OPERATOR_ROLE_IDS` is intentionally **blank** on both hosts (staff-only).
+  Ember/Medic ticket tiers still match by role name.
+- Removed the `/shellstart` DM shell and dormant `massdata`, `dblookup` and Signal code.
+- Logs go to stdout (`docker logs`), `LOG_LEVEL` sets verbosity; a global slash-command
+  error handler logs tracebacks and replies privately.
+- Dependencies cut from 106 to 50 pins (`requirements.in` + pinned `requirements.txt`);
+  image about 1.3 GB. Dependabot targets `local` weekly.
+- Release scripts check for 4 GiB free before pulling and prune superseded images after
+  a healthy deploy (`deploy/image_hygiene.sh`). Both deploy workflows run these scripts
+  **from `main`**.
+- CI no longer publishes `:latest`. The weekly **GHCR image retention** workflow keeps the
+  newest 10 production and 10 dev images; it is index-aware (platform/attestation
+  manifests of kept images are never deleted). First deleting run removed 33 versions;
+  all 20 kept images were verified intact.
+- PR checklist template (`.github/pull_request_template.md`).
+
+**v0.2.2: log noise and a safety fix (#47; promoted by #48, #49)**
+
+- MC top-money sync is disabled when `MC_TOP_MONEY_FILE` is unset (as on both hosts) and
+  skips, changing no roles, when the file is missing, unreadable or empty. Previously it
+  could strip the role from every holder.
+- `!`-prefixed messages no longer log `CommandNotFound`; each log line prints once.
+
+## Host and GitHub changes made by hand
+
+- **maynard-doc-fed:** root filesystem was 100% full (15 stale images) and the first
+  v0.2.1 dev pull failed. Removed 14 unused Rentron images and grew the root LV
+  35 → 55 GB (`lvextend -r -L +20G`, XFS online); about 23 GB remains unallocated.
+- **maynard-doc-vm:** 90% full. Removed 10 superseded `sha-` images and the unused
+  `:latest`; no resize (about 19.5 GB unallocated in `ubuntu-vg`). Shared host: TVP,
+  Nextcloud, Guacamole and others run there. Touch only Rentron containers and images.
+- **GitHub:** secret scanning and push protection on; `production` environment limited to
+  `main`; new ruleset **Require approval on main** (1 review, admin bypass via PR only)
+  alongside **Protect dev and main** (PR + `verify`, no bypass). Runner groups
+  `rentron-production` / `rentron-dev` were audited: one runner each, this repository
+  only, pinned to `deploy.yml` / `deploy-dev.yml` at `refs/heads/main`. See the settings
+  table in [deployment.md](deployment.md#enforced-repository-settings-verified-december-2026).
+- No `.env`, state or application data was changed on either host.
+
+## Access notes
+
+- `ssh maynard-doc-fed` (dev) works with passwordless `sudo -n`.
+- `ssh root@maynard-doc-vm` (production). The `stephanie` and `bryan` accounts do not
+  accept this workstation's keys.
+- The local git checkout has no configured identity; commits used
+  `Steph <463486+bjmaynard01@users.noreply.github.com>` via `git -c`.
+- `gh` is authenticated with `admin:org` and `read:packages` scopes.
+
+## Open items and next steps
+
+Manual checks not yet reported in tmh_dev or production:
+
+- `/say`, ticket close and `/restart_bot` with a staff and a non-staff account.
+- Music and TTS playback after the dependency trim.
+- `v0.2.1-dev`/`v0.2.2` startup alerts in the operations channels.
+- Earlier onboarding checks (Pending → Verified + branch role on approval) remain
+  unrevalidated; use `/app_reset` for test applications.
+
+Proposed **Phase 1**:
+
+1. Health endpoint reporting gateway readiness/latency, monitored by Uptime Kuma
+   (already running on maynard-doc-fed).
+2. Off-host backups of `/srv/rentron/state` with one test restore; retention for
+   `/srv/rentron*/backups`, which still grows by one archive per deploy.
+3. `/massshadowgenerator` preview/confirmation and audit logging.
+
+Other known risks are listed in [rentron-overview.md §11](rentron-overview.md#11-risks-and-defects-found-during-review)
+and [rentron-scheduled-jobs.md](rentron-scheduled-jobs.md). The generated Word documents
+under `docs/word/` predate v0.2.1 (they still mention `/shellstart`) and were not regenerated.
 
 ## Repository and checkout state
 
-At audit, remote `local`, `dev` and `main` had identical tracked file contents;
-their SHA differences came from merge history. Local `local` and `main` were
-fast-forwarded to the released main commit; local `dev` was fast-forwarded to
-`origin/dev`. No force pushes, new release merges or host deployments were
-needed. No stashes or uncommitted tracked changes were present.
-
-This closeout refreshes documentation on `local`; carry it through the normal
-promotion path with the next feature. Runtime code remains aligned with the
-release. Do not redeploy production just to make branch commit IDs equal.
-The externally managed detached checkout under
-`/home/stephanie/.codex/worktrees/289a/rentron` was clean and is left to its host
-environment. It is an older snapshot, not the checkout for the next feature.
-
-With the user's explicit approval, the retired `/tmp/rentron-emoji-management`
-worktree was removed after privately archiving all 37 ignored local files,
-including `data/emoji_imports.db` and Python bytecode caches. Archive member names
-and each file's SHA-256 were verified before removal; no `--force` was used.
-The archive and manifest are outside version control, mode 600, under:
-
-```text
-.git/session-archives/emoji-management-20261213T010500Z/local-files.tgz
-.git/session-archives/emoji-management-20261213T010500Z/manifest.json
-```
-
-The main checkout's ignored local database and caches were preserved. These
-files are not live host state. Use `git worktree list` to inspect the actual
-inventory before starting new work. Preserve unrelated drafts, particularly
-`docs/rentron-*.md`, `docs/sop/`, `docs/word/`, `docs/cy27-roadmap.md` and
-`docs/todo.md`. Stage explicit paths only.
-
-## Emoji workflow and remaining manual checks
-
-`/yoink server_id:<ID> export_csv:true` privately downloads the full discovered
-catalog with original names and animated/static URLs. Keep selected rows and
-upload with `/yoink csv:`. CSV files remain at most 64 KiB; slot, rate and work
-budgets still apply. Manage Expressions and the existing source-access rules
-remain required. `/clearemojis` stays locked to the dev bot and guild.
-
-The [staff guide](emoji-staff-guide.md), [short staff update](emoji-csv-update-staff-post.md)
-and [README](../README.md#importing-custom-emoji) cover the released behavior.
-The user was given a Discord-formatted announcement; no staff message was posted
-by the agent. A populated manual Discord export/edit/import test has not been
-reported. Automated tests cover that flow; the dev catalog was empty during the
-earlier live metadata check.
-
-## Older onboarding checks (not revalidated this session)
-
-- Pending is assigned after completed submission, never on join. Approval should
-  remove Pending and grant Verified plus the selected branch role. Verify actual
-  Discord roles when next testing; some API failures may be logged or ignored.
-- A production test application was previously denied. Use `/app_reset` to reopen
-  testing; do not edit application rows directly. No reset/resubmission was
-  reported during this emoji feature session.
-- A ticket greeting image previously returned HTTP 200 despite one client showing
-  a blank box. Recheck only if it recurs.
-- Dev's gated `#start-here` path differs from production's `#check-in`. See
-  [dev-entry-gate.md](dev-entry-gate.md) and [dev-server-mirror.md](dev-server-mirror.md).
+At handoff `main`, `dev` and `local` had identical tracked contents apart from this
+documentation refresh. Feature branches from this session were deleted after merge.
+The detached checkout under `/home/stephanie/.codex/worktrees/289a/rentron` is an older
+external snapshot; leave it alone. The ignored local `data/emoji_imports.db` and the
+private archive under `.git/session-archives/` from the previous session are preserved.
 
 ## Start a new session
 
 > Continue in TheMilitaryHub/rentron from AGENTS.md and docs/session-handoff.md.
-> Work on local. Recheck GitHub heads, PRs, checkout status and both hosts.
-> v0.2.0 is released: production is healthy with a 250-item import limit; dev is
-> healthy with 75. Runtime code is aligned across the release branches; local
-> also has the refreshed handoff/docs for the next feature. The retired emoji
-> worktree's local state was privately archived before removal. Preserve ignored
-> state and unrelated drafts. No new feature has been chosen.
+> Work on local or a feature branch into local. Recheck GitHub heads, PRs, checkout
+> status and both hosts. v0.2.2 is in production and dev, both healthy with zero errors.
+> Phase 0 hardening and image hygiene are done; Phase 1 (health monitoring, off-host
+> backups, safer mass-ban) is proposed but not started. Preserve drafts and ignored state.
