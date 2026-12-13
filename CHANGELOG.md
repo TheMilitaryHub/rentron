@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.2] - 2026-12-13
+
+- Minecraft top-money role sync no longer runs when `MC_TOP_MONEY_FILE` is unset, and skips (changing no roles) when the file is missing, unreadable or empty instead of stripping the role from every holder. Problems are logged once per change instead of every 90 seconds.
+- Messages that merely start with `!` no longer log `CommandNotFound` errors.
+- Each log line appears once in `docker logs` (discord.py's duplicate handler is disabled).
+
 ## [0.2.1] - 2026-12-12
 
 - Security hardening: privileged commands (`/restart_bot`, `/blackbird`, `/say`, ticket close, ticket claiming for Staff, `/gitissue`) now authorize by `STAFF_ROLE_ID`, Discord permissions, or the new `BOT_OPERATOR_ROLE_IDS`, never by role name. Application ticket channels no longer fall back to a role named "Staff".

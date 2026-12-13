@@ -10,6 +10,7 @@ import logging
 
 import discord
 from discord import app_commands
+from discord.ext import commands
 
 logger = logging.getLogger("rentron.commands")
 
@@ -67,3 +68,29 @@ async def handle_app_command_error(
 
 def install(tree: app_commands.CommandTree) -> None:
     tree.on_error = handle_app_command_error
+
+
+async def handle_prefix_command_error(ctx: commands.Context, error: commands.CommandError) -> None:
+    """Handle errors from legacy "!" prefix commands.
+
+    Messages that merely start with "!" (e.g. "!!!") raise CommandNotFound;
+    that is not an error worth logging.
+    """
+    if isinstance(error, commands.CommandNotFound):
+        return
+    command = ctx.command
+    if command is not None and command.has_error_handler():
+        return
+    cog = getattr(ctx, "cog", None)
+    if cog is not None and cog.has_error_handler():
+        return
+    logger.error("Unhandled error in prefix command %s (user %s)",
+                 getattr(command, "qualified_name", None),
+                 getattr(ctx.author, "id", "?"),
+                 exc_info=getattr(error, "original", error))
+
+
+def install_prefix_handler(bot: commands.Bot) -> None:
+    # Registering any on_command_error listener disables discord.py's default
+    # handler, which logged CommandNotFound at ERROR level.
+    bot.add_listener(handle_prefix_command_error, "on_command_error")
