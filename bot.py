@@ -1,6 +1,7 @@
 
 import os
 import sys
+import functools
 import signal
 import hmac
 import csv
@@ -64,6 +65,8 @@ from utils.status_webhook import WebhookError, send_from_environment
 from utils.pending_role import assign_and_report_pending_role, pending_role_enabled
 from utils.submission_review import publish_review_after_submission
 from utils import command_errors
+from utils import health as bot_health
+from utils import kuma_push
 from ctypes.util import find_library
 
 
@@ -85,6 +88,8 @@ logger = logging.getLogger()
 _log_level_name = os.getenv("LOG_LEVEL", "INFO").upper()
 logger.setLevel(getattr(logging, _log_level_name, logging.INFO))
 logger.addHandler(handler)
+# The healthcheck hits /healthz every 30 s; per-request access lines are noise.
+logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
 _bug_handler = bug_reporter.BugReporterHandler()
 _bug_handler.setFormatter(formatter)
 logger.addHandler(_bug_handler)
@@ -118,6 +123,7 @@ control_site = None
 control_server_started = False
 _control_api_task = None
 _bug_reporter_task = None
+_kuma_push_task = None
 _startup_gate = StartupGate()
 
 
@@ -1009,6 +1015,53 @@ control_app.add_routes([
 ])
 
 
+@functools.lru_cache(maxsize=1)
+def _release_label() -> str:
+    try:
+        from utils.status_webhook import _read_release
+        version, _ = _read_release()
+    except Exception:
+        version = None
+    image = os.getenv("RENTRON_IMAGE", "")
+    sha = image.rsplit("sha-", 1)[-1][:7] if "sha-" in image else ""
+    label = f"v{version}" if version else ""
+    if label and ":dev-sha-" in image:
+        label += "-dev"
+    return " ".join(x for x in (label, sha) if x)
+
+
+def current_health() -> bot_health.Health:
+    return bot_health.evaluate_bot(
+        bot,
+        startup_done=_startup_gate.done,
+        details={"version": _release_label(), "guilds": len(bot.guilds)},
+    )
+
+
+async def handle_healthz(request: web.Request):
+    # Loopback-only control API; reports no member data.
+    health = current_health()
+    return web.json_response(health.as_json(), status=200 if health.healthy else 503)
+
+
+control_app.add_routes([web.get("/healthz", handle_healthz)])
+
+
+def start_kuma_heartbeat() -> None:
+    global _kuma_push_task
+    url = os.getenv("UPTIME_KUMA_PUSH_URL", "").strip()
+    if not url or (_kuma_push_task and not _kuma_push_task.done()):
+        return
+    try:
+        kuma_push.validate_push_url(url)
+    except kuma_push.PushConfigError as exc:
+        logger.error("Uptime Kuma heartbeat disabled: %s", exc)
+        return
+    _kuma_push_task = bot.loop.create_task(
+        kuma_push.run(current_health, url=url, version=_release_label())
+    )
+
+
 async def start_control_api():
     global control_runner, control_site, control_server_started
     if control_server_started:
@@ -1312,6 +1365,10 @@ async def _initialize_on_ready():
         bug_reporter.run(lambda: bot.get_channel(BUG_REPORT_CHANNEL_ID))
     )
     _bug_reporter_task.add_done_callback(lambda t: _log_background_task_exception(t, "bug_reporter.run"))
+
+    start_kuma_heartbeat()
+    if _kuma_push_task is not None:
+        _kuma_push_task.add_done_callback(lambda t: _log_background_task_exception(t, "kuma_push.run"))
 
 
 @bot.event

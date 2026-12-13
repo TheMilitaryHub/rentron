@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0] - 2026-12-13
+
+- Health endpoint: `/healthz` on the loopback control API reports healthy only when startup finished, the Discord gateway is ready and latency is under `HEALTH_MAX_LATENCY_SECONDS` (default 10). The container health check now uses it instead of only testing that the port is open.
+- Uptime Kuma heartbeat: with `UPTIME_KUMA_PUSH_URL` set, the bot pushes up (with gateway latency) or down (with the reason) every 60 s; Kuma alerts when pushes stop.
+- HTTP access lines from the control API are no longer logged at INFO.
+
 ## [0.2.2] - 2026-12-13
 
 - Minecraft top-money role sync no longer runs when `MC_TOP_MONEY_FILE` is unset, and skips (changing no roles) when the file is missing, unreadable or empty instead of stripping the role from every holder. Problems are logged once per change instead of every 90 seconds.
