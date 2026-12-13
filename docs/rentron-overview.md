@@ -562,7 +562,7 @@ Not SOP content. Listed so they can be triaged separately, roughly most serious 
    - Ember and Medic cannot close their tickets.
    - Claiming is not atomic.
 9. **Resource review buttons** die on restart. Matching by name or website can overwrite the wrong Airtable row.
-10. **MC money role:** an empty or missing money file strips the role from everyone. An unset path logs an error every 90 seconds.
+10. **MC money role: resolved in v0.2.2.** Unset path disables the sync; missing, unreadable or empty files are skipped without changing roles.
 11. **Content prune** has hardcoded default channel IDs, deletes pinned messages, and runs without explicit configuration.
 12. **`/set_prune_config`** has a destructive side effect: it prunes immediately.
 13. **`/gitissue`: staff-only since v0.2.1.** `/botstats` now reports only bot metrics (uptime, latency, counts).

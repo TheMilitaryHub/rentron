@@ -66,5 +66,34 @@ class CommandErrorTests(unittest.TestCase):
         self.assertIs(tree.on_error, command_errors.handle_app_command_error)
 
 
+class PrefixCommandErrorTests(unittest.TestCase):
+    def ctx(self, has_handler=False, cog_handler=False):
+        command = SimpleNamespace(qualified_name="old", has_error_handler=lambda: has_handler)
+        cog = SimpleNamespace(has_error_handler=lambda: cog_handler)
+        return SimpleNamespace(command=command, cog=cog, author=SimpleNamespace(id=5))
+
+    def test_command_not_found_is_silent(self):
+        from discord.ext import commands
+        with self.assertNoLogs("rentron.commands", level="DEBUG"):
+            asyncio.run(command_errors.handle_prefix_command_error(
+                SimpleNamespace(command=None, cog=None, author=None),
+                commands.CommandNotFound('Command "!!!!!!" is not found')))
+
+    def test_other_errors_are_logged_unless_handled(self):
+        from discord.ext import commands
+        with self.assertLogs("rentron.commands", level="ERROR"):
+            asyncio.run(command_errors.handle_prefix_command_error(
+                self.ctx(), commands.CommandError("boom")))
+        for ctx in (self.ctx(has_handler=True), self.ctx(cog_handler=True)):
+            with self.assertNoLogs("rentron.commands", level="DEBUG"):
+                asyncio.run(command_errors.handle_prefix_command_error(ctx, commands.CommandError("x")))
+
+    def test_install_registers_listener(self):
+        calls = []
+        bot = SimpleNamespace(add_listener=lambda fn, name: calls.append((fn, name)))
+        command_errors.install_prefix_handler(bot)
+        self.assertEqual(calls, [(command_errors.handle_prefix_command_error, "on_command_error")])
+
+
 if __name__ == "__main__":
     unittest.main()

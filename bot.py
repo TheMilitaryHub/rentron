@@ -109,6 +109,7 @@ token = os.getenv("DISCORD_BOT_TOKEN")
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix="!", intents=intents)
 command_errors.install(bot.tree)
+command_errors.install_prefix_handler(bot)
 
 LAST_PRUNE_FILE = Path("last_prune.txt")
 control_app = web.Application()
@@ -1387,6 +1388,8 @@ if __name__ == "__main__":
     import threading
 
     if token:
-        bot.run(token)
+        # log_handler=None: logging is configured above; discord.py's default
+        # handler would print every record a second time.
+        bot.run(token, log_handler=None)
     else:
         print("Bot token not found in .env file.")
