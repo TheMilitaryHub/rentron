@@ -36,6 +36,7 @@ Consequences:
 | J5 | MC top-money role sync | `commands/mc_money_role.py:63` | 90 s | Every tick; **not started** when `MC_TOP_MONEY_FILE` is unset (production) | Reads the top 10 UUIDs from `MC_TOP_MONEY_FILE` and maps them to Discord users through `whitelist_links`. Adds `TOP_MONEY_ROLE_ID` to those users and removes it from everyone else | Role changes, with an audit-log reason | reads `data/whitelist.db` |
 | J6 | Drill inject delivery | `commands/drill.py:758` | 10 s | A drill inject is due | Posts up to 10 due `**Inject:** …` messages to the drill thread. Injects for drills that have ended are marked delivered and dropped | Message in the drill thread | `data/drills.db` |
 | J7 | Bug reporter | `utils/bug_reporter.py:28` (started at `bot.py:1288`) | Continuous (queue) | The same ERROR (logger name plus first 120 characters) has fired 5 or more times | Posts "Repeated Malfunction Detected". After that, at most **once an hour** per error, because the count never resets | Post in `BUG_REPORT_CHANNEL_ID` | memory only |
+| J8 | Uptime Kuma heartbeat | `utils/kuma_push.py` (started from `bot.py` after startup) | 60 s (`KUMA_PUSH_INTERVAL_SECONDS`, minimum 20) | `UPTIME_KUMA_PUSH_URL` is set | Pushes `up` with gateway latency, or `down` with the reason from `utils/health.py`, to the environment's Kuma Push monitor | Kuma monitor state; warnings in `docker logs` once per push failure change | none |
 
 ### 2.1 One-shot timers (created on demand, memory only)
 

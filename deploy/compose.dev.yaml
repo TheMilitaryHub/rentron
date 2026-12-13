@@ -23,7 +23,9 @@ services:
         - CMD
         - python
         - -c
-        - "import os,socket; socket.create_connection(('127.0.0.1', int(os.getenv('BOT_CONTROL_PORT', '8765'))), 5).close()"
+        # /healthz returns 503 unless the Discord gateway is ready (utils/health.py);
+        # urlopen raises on 503, so the check fails.
+        - "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/healthz' % os.getenv('BOT_CONTROL_PORT', '8765'), timeout=5).close()"
       interval: 30s
       timeout: 8s
       start_period: 600s
