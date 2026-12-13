@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- The startup alert with release notes is posted once per build; restarting the same build no longer repeats it (Uptime Kuma reports restarts and outages).
+
 ## [0.3.0] - 2026-12-13
 
 - Health endpoint: `/healthz` on the loopback control API reports healthy only when startup finished, the Discord gateway is ready and latency is under `HEALTH_MAX_LATENCY_SECONDS` (default 10). The container health check now uses it instead of only testing that the port is open.
