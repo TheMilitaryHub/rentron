@@ -95,7 +95,7 @@ sudo tar -C /srv/rentron -czf "/srv/rentron/backups/state-$(date -u +%Y%m%dT%H%M
 sudo docker start rentron-rentron-1
 ```
 
-Store a copy of the archive off the VM using your normal backup system. It contains member data and potentially credentials, so restrict access. To restore one, stage it first and keep the current state as an untouched fallback:
+Each deploy archive is a local, short-term copy; the nightly backup keeps only the newest 10. To restore one, stage it first and keep the current state as an untouched fallback:
 
 ```bash
 archive=/srv/rentron/backups/state-YYYYMMDDTHHMMSSZ.tgz
@@ -109,6 +109,50 @@ sudo mv "$restore_dir/state" /srv/rentron/state
 sudo chown -R 10001:10001 /srv/rentron/state
 sudo docker start rentron-rentron-1
 ```
+
+### Nightly off-host backups
+
+Both hosts back up Rentron every night at 02:15 (host time) into an encrypted restic repository on the NAS (192.168.130.17, mounted at `/mnt/container_backups` from `container_backups/<host>`). The bot keeps running:
+
+1. `deploy/state_snapshot.py snapshot` copies `state/` to a staging folder. SQLite databases go through SQLite's online backup API, so each copy is consistent, and each copy must pass `PRAGMA integrity_check`. A `SNAPSHOT.json` manifest records every file's size and SHA-256.
+2. `deploy/backup-rentron.sh` backs up the staging folder plus the environment's `.env` and `compose.yaml` with tag `rentron` (production) or `rentron-dev`, applies `--keep-daily 14 --keep-weekly 8 --keep-monthly 6 --prune` to that tag only, and trims `backups/state-*.tgz` to the newest 10.
+3. If the NAS is not mounted, the job stops at `restic cat config` without writing anything.
+
+| | Production (maynard-doc-vm) | Development (maynard-doc-fed) |
+|---|---|---|
+| Repository | existing host repository, shared with the other container jobs | dedicated repository, created for Rentron |
+| restic credentials | `/root/.restic.env` | `/root/.restic.env` (generated; keep a copy of the password off the host) |
+| Job config | `/etc/rentron-backup.conf` | `/etc/rentron-backup.conf` |
+| Scripts | `/usr/local/lib/rentron-backup/` | `/usr/local/lib/rentron-backup/` |
+| Schedule and log | root crontab, `/var/log/restic-backup.log` | root crontab, `/var/log/rentron-backup.log` (logrotate monthly, 6 kept) |
+
+`/etc/rentron-backup.conf` is a root-only (mode 600) shell file:
+
+```bash
+RENTRON_ROOT=/srv/rentron            # or /srv/rentron-dev
+RENTRON_BACKUP_TAG=rentron           # or rentron-dev
+RESTIC_ENV_FILE=/root/.restic.env
+RENTRON_KEEP_LOCAL_ARCHIVES=10
+# RENTRON_BACKUP_PUSH_URL=<optional Uptime Kuma push URL>
+```
+
+The scripts are installed by hand, not by the deploy workflow. After a change reaches `main`, reinstall them from a `main` checkout:
+
+```bash
+sudo install -m 0755 deploy/backup-rentron.sh deploy/state_snapshot.py /usr/local/lib/rentron-backup/
+```
+
+**Restore test** (run after setup and after any change to the backup scripts; it does not touch the live bot):
+
+```bash
+sudo bash -c 'source /root/.restic.env
+t=/var/tmp/rentron-restore-test; rm -rf "$t"
+restic restore latest --tag rentron --target "$t"
+python3 /usr/local/lib/rentron-backup/state_snapshot.py verify "$t/var/tmp/rentron-backup-rentron/state"'
+sudo rm -rf /var/tmp/rentron-restore-test
+```
+
+`verify` checks every file against the manifest and runs `integrity_check` on each database. To restore for real, restore to a staging folder as above, then swap it in like a deploy archive: stop the container, move `state` aside, move the restored `state` into place, `chown -R` it to the container user (10001 in production), and start the container. The restored `env` file is the environment's `.env`.
 
 To roll back code, repeat the [manual SSH release](#manual-production-release-over-ssh) with the last known good published `main` SHA. Preserve `/srv/rentron/state` unless a data change requires a state restore. The newly rotated Discord token remains in `/srv/rentron/.env` throughout rollback.
 
@@ -155,7 +199,7 @@ For dev startup alerts, create a webhook in the private `#staff-bot-operations` 
 
 The first dated release heading in [CHANGELOG.md](../CHANGELOG.md) sets the version bundled into the image. Start each release on `local` with a heading of the form `## [MAJOR.MINOR.PATCH] - YYYY-MM-DD`, followed by concise bullets describing the changes. Use patch for fixes, minor for compatible features, and major for breaking releases. When several PRs make up one release, add their notes to the same entry before promotion. Keep historical entries below the newest version. An optional `## [Unreleased]` section holds work in progress and is skipped by the alerts.
 
-Dev displays `vMAJOR.MINOR.PATCH-dev` and production displays `vMAJOR.MINOR.PATCH`. Both include the short SHA, so builds of the same version remain distinguishable. Promote the same release entry from `local` through `dev` to `main`. A startup alert shows the bundled release notes and links to the changelog at the exact image commit. Restarting the same image repeats its version and notes.
+Dev displays `vMAJOR.MINOR.PATCH-dev` and production displays `vMAJOR.MINOR.PATCH`. Both include the short SHA, so builds of the same version remain distinguishable. Promote the same release entry from `local` through `dev` to `main`. A startup alert shows the bundled release notes and links to the changelog at the exact image commit. The startup alert is posted once per image: the bot records the last announced image in `/state/last_startup_alert.txt` and stays silent when the same build restarts (Uptime Kuma reports outages and recoveries). New builds and rollbacks change the image and are announced. A failed alert is not recorded, so the next start retries it.
 
 ## Emoji import limits and v0.2.0 rollout
 

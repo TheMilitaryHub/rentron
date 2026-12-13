@@ -61,7 +61,7 @@ import utils.usage_log as usage_log
 import utils.command_log as command_log
 import utils.bug_reporter as bug_reporter
 from utils.startup_gate import StartupGate
-from utils.status_webhook import WebhookError, send_from_environment
+from utils.status_webhook import WebhookError, announce_startup_from_environment
 from utils.pending_role import assign_and_report_pending_role, pending_role_enabled
 from utils.submission_review import publish_review_after_submission
 from utils import command_errors
@@ -1074,7 +1074,9 @@ async def start_control_api():
     print(f"[control] Admin API listening on {CONTROL_API_HOST}:{CONTROL_API_PORT}")
     if os.getenv("DISCORD_STATUS_WEBHOOK_URL"):
         try:
-            await asyncio.to_thread(send_from_environment, "startup")
+            sent = await asyncio.to_thread(announce_startup_from_environment)
+            if not sent:
+                print("[status] Startup alert skipped: this build was already announced")
         except WebhookError as exc:
             print(f"[status] Startup alert failed: {exc}")
 

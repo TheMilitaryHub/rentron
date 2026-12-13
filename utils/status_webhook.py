@@ -109,6 +109,40 @@ def send_from_environment(event):
     )
 
 
+def last_announced_path():
+    state_dir = Path(os.getenv("RENTRON_STATE_DIR", "/state"))
+    return state_dir / "last_startup_alert.txt"
+
+
+def announce_startup(url, image, path=None, send=None):
+    """Post the startup alert once per image.
+
+    Returns True if an alert was sent, False if this image was already
+    announced (a plain restart of the same build). The record is written only
+    after a successful send, so a failed alert is retried on the next start.
+    Rollbacks and new builds change the image and are announced.
+    """
+    path = Path(path) if path is not None else last_announced_path()
+    try:
+        if path.read_text(encoding="utf-8").strip() == image:
+            return False
+    except (OSError, UnicodeError):
+        pass
+    (send or send_status_webhook)(url, "startup", image)
+    try:
+        path.write_text(image + "\n", encoding="utf-8")
+    except OSError:
+        pass  # Worst case the next restart announces again.
+    return True
+
+
+def announce_startup_from_environment():
+    return announce_startup(
+        os.getenv("DISCORD_STATUS_WEBHOOK_URL", ""),
+        os.getenv("RENTRON_IMAGE", ""),
+    )
+
+
 def main():
     try:
         if len(sys.argv) != 2:

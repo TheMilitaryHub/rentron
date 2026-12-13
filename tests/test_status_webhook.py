@@ -86,5 +86,46 @@ class StatusWebhookTests(unittest.TestCase):
         self.assertNotIn("secret-token", str(caught.exception))
 
 
+
+class StartupAnnouncementTests(unittest.TestCase):
+    IMAGE_A = "ghcr.io/themilitaryhub/rentron:dev-sha-" + "a" * 40
+    IMAGE_B = "ghcr.io/themilitaryhub/rentron:dev-sha-" + "b" * 40
+
+    def setUp(self):
+        import tempfile
+        from utils import status_webhook
+        self.module = status_webhook
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "last_startup_alert.txt"
+        self.sent = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def announce(self, image, send=None):
+        return self.module.announce_startup(
+            "https://discord.com/api/webhooks/1/t", image, path=self.path,
+            send=send or (lambda url, event, img: self.sent.append((event, img))))
+
+    def test_first_start_announces_and_restart_of_same_build_is_silent(self):
+        self.assertTrue(self.announce(self.IMAGE_A))
+        self.assertFalse(self.announce(self.IMAGE_A))
+        self.assertEqual(self.sent, [("startup", self.IMAGE_A)])
+
+    def test_new_build_and_rollback_are_announced(self):
+        self.announce(self.IMAGE_A)
+        self.assertTrue(self.announce(self.IMAGE_B))
+        self.assertTrue(self.announce(self.IMAGE_A))
+        self.assertEqual([img for _, img in self.sent], [self.IMAGE_A, self.IMAGE_B, self.IMAGE_A])
+
+    def test_failed_send_is_not_recorded_so_next_start_retries(self):
+        def boom(url, event, img):
+            raise self.module.WebhookError("Discord status webhook request failed")
+        with self.assertRaises(self.module.WebhookError):
+            self.announce(self.IMAGE_A, send=boom)
+        self.assertFalse(self.path.exists())
+        self.assertTrue(self.announce(self.IMAGE_A))
+
+
 if __name__ == "__main__":
     unittest.main()
