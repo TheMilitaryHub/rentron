@@ -35,11 +35,9 @@
 
 ## Importing custom emoji
 
-**v0.2.0 is deployed:** CSV export and configurable import limits are live in
+CSV export and configurable import limits (since v0.2.0) are live in
 production TMH with a **250-item** limit and in **tmh_dev** with a **75-item**
-limit per CSV, pasted or message request. Both containers are healthy; their
-running settings and Discord command sync were verified on December 12.
-`/clearemojis` remains dev-only.
+limit per CSV, pasted or message request. `/clearemojis` remains dev-only.
 See the [staff guide](docs/emoji-staff-guide.md),
 [CSV template](docs/templates/emoji-import-template.csv), and
 [production staff post](docs/emoji-staff-post-prod.md) (publish after deployment).
@@ -235,7 +233,7 @@ data/         Runtime state and config (gitignored)
 
 ## Requirements
 
-- Python 3.11+
+- Python 3.11+ (the container image uses 3.12)
 - FFmpeg (for music)
 - GPG (for encode / decode)
 - Blackbird (optional, for OSINT)
@@ -253,12 +251,19 @@ pip install -r requirements.txt
 cp .env_sample .env
 ```
 
+`requirements.in` lists the direct dependencies; `requirements.txt` is the fully pinned
+lock used by the image (regeneration steps are in its header). Add a package only when
+code imports it. Dependabot opens weekly update PRs against `local`.
+
 Fill in `.env` using `.env_sample`. Production also needs the application review,
 ticket, and role IDs listed in the [deployment guide](docs/deployment.md). Run its
 preflight before connecting a token to a new host.
 
-Set roles by ID rather than name. Without an ID the bot falls back to matching on role name, and it
-refuses to act when the name is ambiguous.
+Set roles by ID rather than name. Privileged commands authorize only by `STAFF_ROLE_ID`, the
+Administrator / Manage Server permission, or role IDs in `BOT_OPERATOR_ROLE_IDS`; a role
+merely *named* "Staff" grants nothing. Use the helpers in `utils/permissions.py` for new
+checks; `tests/test_permissions.py` fails if a name-based check is reintroduced. Logs go to
+stdout; set `LOG_LEVEL` (default `INFO`) to change verbosity.
 
 ```bash
 python bot.py
@@ -266,7 +271,7 @@ python bot.py
 
 ## Container development and deployment
 
-Work on the `local` branch and promote code through pull requests to `dev`, then `main`, in **TheMilitaryHub/rentron**. `Rentron CI` runs tests and image checks. A successful `dev` push publishes an immutable development image and automatically deploys it to `maynard-doc-fed`; a successful `main` push does the same for production on `maynard-doc-vm`. The two bots have separate Discord applications, tokens, Compose projects, and SQLite state. Manual preflight and deploy runs remain available. See the [development and VM guide](docs/deployment.md), [dev server guide](docs/dev-server-setup.md), and [Discord cutover guide](docs/discord-cutover.md). Tokens and webhook URLs stay in the hosts' private `.env` files, never in GitHub.
+Work on the `local` branch and promote code through pull requests to `dev`, then `main`, in **TheMilitaryHub/rentron**. `Rentron CI` runs tests and image checks. A successful `dev` push publishes an immutable development image and automatically deploys it to `maynard-doc-fed`; a successful `main` push does the same for production on `maynard-doc-vm`. The two bots have separate Discord applications, tokens, Compose projects, and SQLite state. Manual preflight and deploy runs remain available. Deploys check free disk space before pulling and remove superseded images afterwards (keeping current and previous), and a weekly workflow keeps the newest 10 production and 10 dev images in GHCR. `main` requires one approving review; repository admins may bypass it through a pull request only. Every PR uses the checklist in `.github/pull_request_template.md` (changelog, docs, env samples, tests). See the [development and VM guide](docs/deployment.md), [dev server guide](docs/dev-server-setup.md), and [Discord cutover guide](docs/discord-cutover.md). Tokens and webhook URLs stay in the hosts' private `.env` files, never in GitHub.
 
 ### Application behavior
 
