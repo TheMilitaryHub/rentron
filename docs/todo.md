@@ -3,7 +3,7 @@
 - [x] Changelog publishing/storage and push to discord webhook
 - [x] versioning
 - [x] logging
-- [ ] monitoring (uptime kuma integration)
+- [x] monitoring (uptime kuma integration)
 - [ ] MariadDB migration
 - [ ] Sending alerts to LLM for analysis prior to alerting admins
 - [x] Sync docs to version 0.2.2 build
