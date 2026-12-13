@@ -10,6 +10,11 @@ class StartupGate:
         self._done = False
         self._error: Exception | None = None
 
+    @property
+    def done(self) -> bool:
+        """True once setup has completed successfully."""
+        return self._done
+
     async def run_once(self, setup: Callable[[], Awaitable[None]]) -> None:
         async with self._lock:
             if self._error is not None:

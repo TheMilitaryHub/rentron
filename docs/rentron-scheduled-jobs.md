@@ -33,9 +33,10 @@ Consequences:
 | J2 | Attachment prune | `commands/pruning_logic.py:251` | 30 min (60 s if `PRUNE_DEBUG=1`), plus 0–5 s jitter | `interval` × `unit` since the last run (set by `/set_prune_config`) | Deletes **every message that has an attachment** older than one interval in the configured channel | CSV posted to the configured log channel | `prune_schedule.json`, `last_prune.txt` |
 | J3 | Content prune | `commands/pruning_logic.py:228` | 30 min, plus 0–5 s jitter | `CONTENT_PRUNE_CHECK_INTERVAL_DAYS` (default **2**) since the last run | Deletes **every message, pinned included**, older than `CONTENT_PRUNE_MAX_AGE_DAYS` (default **14**) in `CONTENT_PRUNE_CHANNEL_ID` | CSV posted to `CONTENT_PRUNE_LOG_CHANNEL_ID` | `content_prune_last.txt` |
 | J4 | Auto snapshot | `commands/audit.py:104` | 30 min | `SNAPSHOT_AUTO_INTERVAL_DAYS` (default **7**) since the last run | Writes the roles, channels and permission overwrites of the home guild to `snapshots/auto_<UTC timestamp>.json` | JSON posted to `SNAPSHOT_LOG_CHANNEL_ID` | `snapshot_last.txt`, `snapshots/` |
-| J5 | MC top-money role sync | `commands/mc_money_role.py:63` | 90 s | Every tick | Reads the top 10 UUIDs from `MC_TOP_MONEY_FILE` and maps them to Discord users through `whitelist_links`. Adds `TOP_MONEY_ROLE_ID` to those users and removes it from everyone else | Role changes, with an audit-log reason | reads `data/whitelist.db` |
+| J5 | MC top-money role sync | `commands/mc_money_role.py:63` | 90 s | Every tick; **not started** when `MC_TOP_MONEY_FILE` is unset (production) | Reads the top 10 UUIDs from `MC_TOP_MONEY_FILE` and maps them to Discord users through `whitelist_links`. Adds `TOP_MONEY_ROLE_ID` to those users and removes it from everyone else | Role changes, with an audit-log reason | reads `data/whitelist.db` |
 | J6 | Drill inject delivery | `commands/drill.py:758` | 10 s | A drill inject is due | Posts up to 10 due `**Inject:** …` messages to the drill thread. Injects for drills that have ended are marked delivered and dropped | Message in the drill thread | `data/drills.db` |
 | J7 | Bug reporter | `utils/bug_reporter.py:28` (started at `bot.py:1288`) | Continuous (queue) | The same ERROR (logger name plus first 120 characters) has fired 5 or more times | Posts "Repeated Malfunction Detected". After that, at most **once an hour** per error, because the count never resets | Post in `BUG_REPORT_CHANNEL_ID` | memory only |
+| J8 | Uptime Kuma heartbeat | `utils/kuma_push.py` (started from `bot.py` after startup) | 60 s (`KUMA_PUSH_INTERVAL_SECONDS`, minimum 20) | `UPTIME_KUMA_PUSH_URL` is set | Pushes `up` with gateway latency, or `down` with the reason from `utils/health.py`, to the environment's Kuma Push monitor | Kuma monitor state; warnings in `docker logs` once per push failure change | none |
 
 ### 2.1 One-shot timers (created on demand, memory only)
 
@@ -128,13 +129,11 @@ If any step raises, the bot logs the error and closes itself. The container rest
    - `TOP_MONEY_ROLE_ID` → `1529886419672240168`
 
    None of these are in `.env_sample`. **[VERIFY]** they are set explicitly, or that the defaults are correct for the TMH guild.
-3. **The MC money sync fails closed in the worst way:**
-   - If `MC_TOP_MONEY_FILE` is unset, the path resolves to `.`, a directory. Reading it raises an error every 90 s, which reaches the bug channel through J7, at most hourly.
-   - If the file is missing, the top-10 list is empty, so the role is **removed from everyone**.
+3. **MC money sync: resolved in v0.2.2.** It previously read `.` when `MC_TOP_MONEY_FILE` was unset (an error every 90 s) and treated a missing file as an empty top 10, **removing the role from everyone**. Now an unset setting disables J5, and missing, unreadable or empty data skips the tick without changing roles; problems are logged once per change.
 4. **The content prune deletes pinned messages.** Nothing exempts them.
 5. **`/set_prune_config` runs the attachment prune immediately** when it saves. **`/forcerun` and `/content_prune_forcerun`** run immediately too.
 6. **No retention on backups or snapshots.**
-   - `/srv/rentron/backups/` gets a new archive on every deploy.
+   - `/srv/rentron/backups/` gets a new archive on every deploy. (Docker images are pruned since v0.2.1; state backups are not.)
    - `snapshots/` gets a new file every week.
    - Nothing prunes either, so disk use grows without bound. Add a retention policy, or a cron on the VM.
 7. **Scheduled messages are attempted once.** A failed send is deleted and the author is DMed. After an outage, every overdue row is sent at **10 per 30 s**.

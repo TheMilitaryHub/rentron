@@ -34,14 +34,14 @@ How to read it:
 | Deploy | **Automatic** on merge to `main`: "Deploy Rentron production" runs on a self-hosted runner after CI publishes the image. It backs up state, deploys, waits for health, and rolls back on failure. Also runnable by hand (preflight/deploy). See `docs/deployment.md` and `docs/rentron-scheduled-jobs.md` §5 |
 | Token rotation / cutover | `docs/discord-cutover.md` |
 | Health signal | Container healthcheck connects to the control API on `127.0.0.1:8765`. The API binds only after startup finishes, so a healthy container means commands synced and buttons were registered |
-| Error reporting | ERROR log lines that repeat 5 or more times are posted to `BUG_REPORT_CHANNEL_ID` (at most hourly). One-off errors only appear in `docker logs` |
+| Logging and errors | Since v0.2.1 all logs go to stdout (`docker logs`; `LOG_LEVEL` sets verbosity, default INFO). Unhandled slash-command errors are logged with tracebacks and the user gets a private reply. ERROR lines that repeat 5 or more times are also posted to `BUG_REPORT_CHANNEL_ID` (at most hourly) |
 
 ### 2.1 Startup sequence (why "online" is not "working")
 
 All startup runs in `on_ready` (`bot.py:1198-1294`), once per process:
 
 1. Initialise the applications DB and load Opus (voice).
-2. Register the general commands, load 29 cogs, and add `/blackbird`.
+2. Register the general commands, load the command extensions, and add `/blackbird`.
 3. Sync slash commands to the home guild only (global commands are cleared).
 4. Load auto-responses and out-of-office data.
 5. Re-register persistent buttons: Apply, ticket close, captcha Verify, panels.
@@ -103,14 +103,12 @@ Tiers:
 
 ## 4. Roles, channels and permissions the bot relies on
 
-Many features match roles and channels **by name**, not ID. Renaming any of these silently breaks the bot and changes who can do what.
+Some features still match roles and channels **by name**, not ID. Renaming any of these silently breaks that feature. Since v0.2.1, **authorization never depends on a role name**: staff checks use `STAFF_ROLE_ID` or the Administrator / Manage Server permission, and `BOT_OPERATOR_ROLE_IDS` lists extra role IDs allowed `/restart_bot` and `/blackbird` (blank in both environments, so those are staff-only).
 
 | Name-matched item | Used by |
 |---|---|
-| Role `Staff` | Ticket claim/close, application ticket fallback, keyword alert ping, XP exclusion, `/say`, `/restart_bot`, `/blackbird` |
-| Roles `Ember`, `Medic` | Ticket types and who can claim them |
-| Roles `Admin`, `Moderator` | Ticket close |
-| Role `S6 Professional` | `/restart_bot`, `/blackbird` |
+| Role `Staff` | Keyword alert ping, XP exclusion (not authorization) |
+| Roles `Ember`, `Medic` | Ticket types and who can claim them (still name-based; candidate for role IDs) |
 | Categories `Staff Tickets`, `Ember Tickets`, `Medic Tickets` | Created by name if missing |
 | 42 colour role names | Colour panel |
 
@@ -232,9 +230,11 @@ Separate from application tickets. Configured by `tickets.py:20-32`.
 
 | Type | Category | Who can claim | Who can close |
 |---|---|---|---|
-| staff | Staff Tickets | Staff | Admin, Moderator, Staff |
-| ember | Ember Tickets | Ember, Staff | Admin, Moderator, Staff |
-| medic | Medic Tickets | Medic, Staff | Admin, Moderator, Staff |
+| staff | Staff Tickets | Staff | Staff or Manage Channels |
+| ember | Ember Tickets | Ember, Staff | Staff or Manage Channels |
+| medic | Medic Tickets | Medic, Staff | Staff or Manage Channels |
+
+"Staff" here means `STAFF_ROLE_ID` or Administrator / Manage Server, not a role name (since v0.2.1).
 
 Flow:
 
@@ -419,12 +419,12 @@ server's deployed release; `/clearemojis` is always dev-only. See the
 | `/highriskroster*` (6 commands) | Administrator | Welfare roster: view, add, edit, remove, notes | Sync **overwrites notes** |
 | `/snapshot`, `/restore` | Administrator | See 5.11 | Restore creates |
 | Prune commands | Administrator | See 5.10 | **Yes** |
-| `/say` | Manage Messages or `Staff` | Post as the bot | No |
+| `/say` | Manage Messages or staff | Post as the bot | No |
 | `/yoink` | Manage Expressions | Private preview/import from pasted emoji, raw IDs/CDN links, messages, CSV or server ID | Creates emoji after confirmation |
 | `/importemoji` | Manage Expressions | Copy custom emoji from a message; shares `/yoink`'s preview and duplicate protection | Creates emoji |
 | `/clearemojis` | Manage Expressions | Dev-only custom library clearing with pinned bot/server guards | **Yes**, private Delete all confirmation |
 | `/clearleaderboard` | Administrator | Wipe XP | Yes |
-| `/restart_bot` | Role named Admin, S6 Professional or Staff | Re-exec the process | Availability |
+| `/restart_bot` | Staff or a `BOT_OPERATOR_ROLE_IDS` role | Re-exec the process | Availability |
 | `/sync` | Administrator | Global sync. Effectively a no-op (commands are guild-synced) | No |
 | `/botstats`, `/help`, `/privacy` | Anyone | Uptime, latency and member counts / command list / privacy policy | No |
 
@@ -441,7 +441,7 @@ High-risk roster notes:
 |---|---|---|
 | XP / levels | `/leaderboard`, `/xp_optout`, `/xp_optin` | 5-15 XP per message, 60 s cooldown, level every 500 XP. Staff excluded. Grants no roles |
 | Colour roles | `/rolecolor`, `/resetcolor` | Creates a personal `clr-<userid>` role. Overlaps with the colour panel |
-| MC top-money role | (loop, 90 s) | Syncs a role to the top 10 balances from `MC_TOP_MONEY_FILE`. **If that file is missing or empty, it strips the role from everyone** |
+| MC top-money role | (loop, 90 s) | Syncs a role to the top 10 balances from `MC_TOP_MONEY_FILE`. Disabled when unset (production). Since v0.2.2 a missing, unreadable or empty file skips the sync without changing roles |
 | Member metrics | `/unique_users`, `/backfill_mee6_logs` | Join/leave intervals for unique-member counts |
 | Calendar | `/calendar [month]` | Google Calendar via service account. Public reply |
 | Out of office | `/outofoffice` | Bot replies when an away member is mentioned. Never expires |
@@ -451,7 +451,7 @@ High-risk roster notes:
 | Music / TTS | `/play` etc., `/tts` | No permission checks. TTS interrupts music |
 | Encode / GPG | `/encode`, `/decode`, `/gpg_*`, `/exportkey`, `/rotatekey` | Novelty. Keys stored plaintext server-side |
 | VSP | `/vsp` | Army separation-pay calculator |
-| GitHub issue | `/gitissue` | Anyone can file an issue with the bot's token |
+| GitHub issue | `/gitissue` | Staff only (since v0.2.1). Files an issue with the bot's token |
 | Commit announcements | (startup) | Cannot work in Docker (no `.git`, no git binary) |
 
 ## 8. Background jobs

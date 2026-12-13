@@ -112,6 +112,20 @@ sudo docker start rentron-rentron-1
 
 To roll back code, repeat the [manual SSH release](#manual-production-release-over-ssh) with the last known good published `main` SHA. Preserve `/srv/rentron/state` unless a data change requires a state restore. The newly rotated Discord token remains in `/srv/rentron/.env` throughout rollback.
 
+## Health and monitoring
+
+The container health check calls `GET http://127.0.0.1:8765/healthz` inside the container. It returns 200 only when startup finished, the Discord gateway session is ready and gateway latency is below `HEALTH_MAX_LATENCY_SECONDS` (default 10 s); otherwise 503 with a `reason`. A container that keeps its port open after losing Discord therefore turns unhealthy after about 90 seconds (three failed checks). Docker does not restart unhealthy containers by itself; Uptime Kuma alerts instead. To inspect by hand:
+
+```bash
+sudo docker exec rentron-rentron-1 python -c "import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1:8765/healthz'); print(r.read().decode())"
+```
+
+Each bot pushes a heartbeat to its own Uptime Kuma **Push** monitor on maynard-doc-fed when `UPTIME_KUMA_PUSH_URL` is set in the host `.env`: `status=up` with the gateway latency as the ping while healthy, `status=down` with the reason while not, every `KUMA_PUSH_INTERVAL_SECONDS` (default 60). If the process hangs or the container stops, pushes stop and Kuma marks the monitor down after its heartbeat interval. Push failures are logged as warnings once per change and never include the URL, whose token is a credential.
+
+Both environments push over the LAN to `http://192.168.130.18:3001/api/push/<token>`, maynard-doc-fed's published Kuma port. The Kuma web UI at https://kuma.maynardfolks.com stays behind the reverse proxy and its access list; Kuma shows push URLs with that public base URL, so replace the scheme and host with `http://192.168.130.18:3001` and keep the `/api/push/<token>` path. (Through the proxy, the production container received 403, which is the reason for the LAN path.)
+
+Create the monitor with type **Push**, heartbeat interval 120 s and 1 retry so a single missed push does not alert. Add the URL to the host `.env` with `sudoedit`, then redeploy (a plain restart does not reload the environment file).
+
 ## Disk space and image cleanup
 
 Each release pulls a new SHA-tagged image of roughly 1.3–1.7 GB. Before v0.2.1 nothing removed superseded images; on December 13, 2026 maynard-doc-fed accumulated 15 of them, filled its root filesystem and the v0.2.1 dev pull failed. The running bot was unaffected because the pull happens before the container is stopped.
