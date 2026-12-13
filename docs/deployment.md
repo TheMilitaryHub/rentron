@@ -120,12 +120,9 @@ The container health check calls `GET http://127.0.0.1:8765/healthz` inside the 
 sudo docker exec rentron-rentron-1 python -c "import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1:8765/healthz'); print(r.read().decode())"
 ```
 
-Each bot pushes a heartbeat to its own Uptime Kuma **Push** monitor on maynard-doc-fed (https://kuma.maynardfolks.com) when `UPTIME_KUMA_PUSH_URL` is set in the host `.env`: `status=up` with the gateway latency as the ping while healthy, `status=down` with the reason while not, every `KUMA_PUSH_INTERVAL_SECONDS` (default 60). If the process hangs or the container stops, pushes stop and Kuma marks the monitor down after its heartbeat interval. Push failures are logged as warnings once per change and never include the URL, whose token is a credential.
+Each bot pushes a heartbeat to its own Uptime Kuma **Push** monitor on maynard-doc-fed when `UPTIME_KUMA_PUSH_URL` is set in the host `.env`: `status=up` with the gateway latency as the ping while healthy, `status=down` with the reason while not, every `KUMA_PUSH_INTERVAL_SECONDS` (default 60). If the process hangs or the container stops, pushes stop and Kuma marks the monitor down after its heartbeat interval. Push failures are logged as warnings once per change and never include the URL, whose token is a credential.
 
-| Environment | Push URL form | Why |
-|---|---|---|
-| Development | `https://kuma.maynardfolks.com/api/push/<token>` | Reaches Kuma through the reverse proxy |
-| Production | `http://maynard-doc-fed:3001/api/push/<token>` | The reverse proxy on maynard-doc-vm returns 403 to containers on that host, so production pushes to Kuma directly |
+Both environments push over the LAN to `http://192.168.130.18:3001/api/push/<token>`, maynard-doc-fed's published Kuma port. The Kuma web UI at https://kuma.maynardfolks.com stays behind the reverse proxy and its access list; Kuma shows push URLs with that public base URL, so replace the scheme and host with `http://192.168.130.18:3001` and keep the `/api/push/<token>` path. (Through the proxy, the production container received 403, which is the reason for the LAN path.)
 
 Create the monitor with type **Push**, heartbeat interval 120 s and 1 retry so a single missed push does not alert. Add the URL to the host `.env` with `sudoedit`, then redeploy (a plain restart does not reload the environment file).
 
