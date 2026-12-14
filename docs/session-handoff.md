@@ -101,7 +101,7 @@ Manual checks not yet reported in tmh_dev or production:
 
 Other known risks are listed in [rentron-overview.md §11](rentron-overview.md#11-risks-and-defects-found-during-review)
 and [rentron-scheduled-jobs.md](rentron-scheduled-jobs.md). The generated Word documents
-under `docs/word/` predate v0.2.1 (they still mention `/shellstart`) and were not regenerated.
+under `docs/word/` were regenerated for v0.4.0 (Draft v0.2).
 
 ## Repository and checkout state
 
