@@ -113,7 +113,7 @@ Welcome message: the text comes from the file named by `MOTD_FILE`. In the conta
 
   | Command | What it does |
   |---|---|
-  | `/massshadowgenerator` | Bans everyone on an uploaded JSON list. |
+  | `/massshadowgenerator` | Bans everyone on an uploaded JSON list, after a preview and confirmation. |
   | `/parse_zip` | Builds that ban list from a zip of text dumps. |
   | `/massmove` | Moves everyone from one voice channel to another. |
 

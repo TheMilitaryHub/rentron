@@ -409,7 +409,7 @@ server's deployed release; `/clearemojis` is always dev-only. See the
 | Command | Permission | What it does | Destructive? |
 |---|---|---|---|
 | `/note add/list/edit/remove/search/export` | Manage Messages | Staff notes per member in `data/mod_notes.json` | Remove is a hard delete |
-| `/massshadowgenerator file.json` | Ban Members | Mass ban from a JSON list (IDs, with a username fallback) | **Yes.** No confirmation (see section 11) |
+| `/massshadowgenerator file.json` | Ban Members | Mass ban from a JSON list (IDs, or a name that matches exactly one member) after a private preview and a confirm button | **Yes**, once confirmed (see section 11) |
 | `/parse_zip file.zip` | Ban Members | Extract IDs and usernames from text dumps into banlist JSON/XLSX | No (posts PII publicly) |
 | `/massmove from to` | Move Members | Move everyone between voice channels | No |
 | `/purgechannel confirm …` | Administrator | Delete non-pinned messages (CSV log), or "nuke" mode: clone and delete the channel | **Yes.** Irreversible |
@@ -551,7 +551,7 @@ Mitigation:
 Not SOP content. Listed so they can be triaged separately, roughly most serious first.
 
 1. **`/botpython`: resolved in `185db72`.** The command and the unused exec toolkit were removed, and `tests/test_no_discord_python.py` guards against them being reintroduced.
-2. **`/massshadowgenerator`** mass-bans with no dry run or confirmation. Its username substring fallback can ban the wrong person. The audit log does not record who ran it.
+2. **`/massshadowgenerator`: resolved in v0.4.0.** It now shows a private preview with the full list attached and bans only after the person who ran it presses the confirm button (5-minute timeout). Names must match exactly one member, with no substring matching and no name fallback after a failed ID ban, and name matching turns off when the member list is incomplete. The owner, the invoker, the bot, staff and anyone at or above the invoker's top role are never banned. Each ban's audit-log reason names who ran it, and the result is posted in the channel.
 3. **`/purgechannel` nuke mode** deletes the channel with no content log. Non-nuke mode posts deleted content publicly in the invoking channel.
 4. **Name-based authorization: resolved in v0.2.1** for staff/operator checks (now `STAFF_ROLE_ID`, permissions or `BOT_OPERATOR_ROLE_IDS`). Ember/Medic ticket tiers still match by name. Previously gated `/restart_bot`, `/blackbird`, `/say`, ticket closing and others. Anyone able to create or rename a role to one of those names gains those powers.
 5. **`/attach_search`** checks permissions in the invoking channel, not the target channel, so it can leak private-channel attachment links.
