@@ -304,8 +304,11 @@ WantedBy=multi-user.target
 ## Notes
 
 **Use the container health check, not Discord presence alone.** Startup registers commands and
-persistent views before the loopback control API binds. A healthy container therefore indicates
-those startup steps completed. Check logs when the container is restarting or unhealthy.
+persistent views before the loopback control API binds. Since v0.3.0 the check calls `/healthz`,
+which also requires a ready Discord gateway with acceptable latency, and Uptime Kuma receives a
+heartbeat every minute. A healthy container therefore indicates startup completed and Discord is
+reachable. Check logs when the container is restarting or unhealthy. Monitoring and nightly
+off-host backups are described in [docs/deployment.md](docs/deployment.md).
 
 **Discord caps global slash commands at 100.** Check headroom before adding a flat command. An
 `app_commands.Group` costs one slot regardless of how many subcommands it holds.

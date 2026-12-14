@@ -1,0 +1,488 @@
+{
+  "documentType": "codex-security.findings",
+  "findings": [
+    {
+      "attackPath": {
+        "dataflow": {
+          "summary": "The `/attach_search` permission decorator applies to the invoking channel, but the bot reads a separately selected channel and exports attachment URLs without checking the member's permissions there."
+        },
+        "reachability": {
+          "summary": "The `/attach_search` permission decorator applies to the invoking channel, but the bot reads a separately selected channel and exports attachment URLs without checking the member's permissions there."
+        },
+        "summary": "The `/attach_search` permission decorator applies to the invoking channel, but the bot reads a separately selected channel and exports attachment URLs without checking the member's permissions there."
+      },
+      "codeEvidence": [
+        {
+          "code": "@app_commands.checks.has_permissions(view_channel=True, read_message_history=True)",
+          "explanation": "This checks interaction permissions, not the selected target channel.",
+          "id": "guard",
+          "label": "guard",
+          "language": "python",
+          "path": "commands/general.py",
+          "role": "root_control",
+          "startLine": 377
+        },
+        {
+          "code": "async for msg in channel.history(limit=int(limit), oldest_first=False, after=cutoff_after):",
+          "explanation": "The bot reads target history using its own authority.",
+          "id": "read",
+          "label": "read",
+          "language": "python",
+          "path": "commands/general.py",
+          "role": "root_control",
+          "startLine": 412
+        },
+        {
+          "code": "\"url\": a.url,",
+          "explanation": "The CSV includes attachment URLs from target history.",
+          "id": "url",
+          "label": "url",
+          "language": "python",
+          "path": "commands/general.py",
+          "role": "root_control",
+          "startLine": 442
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "rationale": "Validated by tracing the command guard and the bot operation in current source; affected deployment configuration was not reproduced."
+      },
+      "findingId": "csf_82bc6529f0271c408c240af7",
+      "fingerprints": {
+        "algorithm": "codex-security/v1",
+        "primary": "codex-security/v1:sha256:a990f3da30e79147a2027d526e52ad32ef2c3da91fe46f372af56e6045edbbf0"
+      },
+      "identity": {
+        "anchor": "candidate-attach-search"
+      },
+      "locations": [
+        {
+          "path": "commands/general.py",
+          "startLine": 377
+        },
+        {
+          "path": "commands/general.py",
+          "startLine": 412
+        },
+        {
+          "path": "commands/general.py",
+          "startLine": 442
+        }
+      ],
+      "occurrenceId": "occ_f55f0096d61fc0deca4ee86d",
+      "provenance": {
+        "candidateId": "candidate-attach-search",
+        "originalCandidates": [
+          {
+            "locations": [
+              "commands/general.py:377",
+              "commands/general.py:412",
+              "commands/general.py:442"
+            ],
+            "title": "Attachment search leaks private-channel attachment URLs"
+          },
+          {
+            "locations": [
+              "commands/general.py:377",
+              "commands/general.py:412",
+              "commands/general.py:442"
+            ],
+            "title": "Attachment search leaks private-channel attachment URLs"
+          }
+        ],
+        "source": "local_plugin"
+      },
+      "remediation": "Check `channel.permissions_for(interaction.user)` for View Channel and Read Message History before calling `history()`; also authorize any selected output channel.",
+      "rootCause": {
+        "evidenceRefs": [
+          "guard",
+          "read",
+          "url"
+        ],
+        "summary": "The `/attach_search` permission decorator applies to the invoking channel, but the bot reads a separately selected channel and exports attachment URLs without checking the member's permissions there."
+      },
+      "ruleId": "broken_access_control",
+      "severity": {
+        "level": "high"
+      },
+      "summary": "The `/attach_search` permission decorator applies to the invoking channel, but the bot reads a separately selected channel and exports attachment URLs without checking the member's permissions there.",
+      "taxonomy": {
+        "category": "authorization",
+        "cwe": [
+          "CWE-862",
+          "CWE-200"
+        ]
+      },
+      "title": "Member can export private-channel attachment links",
+      "validation": {
+        "limitations": [
+          "No runtime Discord or deployment reproduction."
+        ],
+        "method": "static source trace",
+        "summary": "The `/attach_search` permission decorator applies to the invoking channel, but the bot reads a separately selected channel and exports attachment URLs without checking the member's permissions there."
+      }
+    },
+    {
+      "attackPath": {
+        "dataflow": {
+          "summary": "A Manage Roles member can configure a self-service menu or panel with a role above their own highest role but below the bot; a later click grants that role using the bot's authority."
+        },
+        "reachability": {
+          "summary": "A Manage Roles member can configure a self-service menu or panel with a role above their own highest role but below the bot; a later click grants that role using the bot's authority."
+        },
+        "summary": "A Manage Roles member can configure a self-service menu or panel with a role above their own highest role but below the bot; a later click grants that role using the bot's authority."
+      },
+      "codeEvidence": [
+        {
+          "code": "self.builder.selected_role_ids = [role.id for role in self.values]",
+          "explanation": "The menu builder accepts selected roles without checking the configuring user's hierarchy.",
+          "id": "choice",
+          "label": "choice",
+          "language": "python",
+          "path": "commands/role_menu.py",
+          "role": "root_control",
+          "startLine": 60
+        },
+        {
+          "code": "await member.add_roles(*to_add, reason=\"Role menu selection\")",
+          "explanation": "A menu user receives the configured role through bot authority.",
+          "id": "assign",
+          "label": "assign",
+          "language": "python",
+          "path": "commands/role_menu.py",
+          "role": "root_control",
+          "startLine": 342
+        },
+        {
+          "code": "if role >= me.top_role:",
+          "explanation": "The panel compares only the bot's highest role, not the configuring user's.",
+          "id": "panelcheck",
+          "label": "panelcheck",
+          "language": "python",
+          "path": "commands/role_panels.py",
+          "role": "root_control",
+          "startLine": 781
+        },
+        {
+          "code": "await member.add_roles(role, reason=\"Role panel\")",
+          "explanation": "The panel likewise grants the selected role.",
+          "id": "panelassign",
+          "label": "panelassign",
+          "language": "python",
+          "path": "commands/role_panels.py",
+          "role": "root_control",
+          "startLine": 504
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "rationale": "Validated by tracing the command guard and the bot operation in current source; affected deployment configuration was not reproduced."
+      },
+      "findingId": "csf_3a14c9024c9649e1d85d0e63",
+      "fingerprints": {
+        "algorithm": "codex-security/v1",
+        "primary": "codex-security/v1:sha256:40d1562e22b808376151234c2c8077ea2fbd0c05b977605ac5e54ed5bd71ffd2"
+      },
+      "identity": {
+        "anchor": "candidate-role-selfassign"
+      },
+      "locations": [
+        {
+          "path": "commands/role_menu.py",
+          "startLine": 60
+        },
+        {
+          "path": "commands/role_menu.py",
+          "startLine": 342
+        },
+        {
+          "path": "commands/role_panels.py",
+          "startLine": 781
+        },
+        {
+          "path": "commands/role_panels.py",
+          "startLine": 504
+        }
+      ],
+      "occurrenceId": "occ_d43facfca291151dfc862a22",
+      "provenance": {
+        "candidateId": "candidate-role-selfassign",
+        "originalCandidates": [
+          {
+            "locations": [
+              "commands/role_menu.py:60",
+              "commands/role_menu.py:342",
+              "commands/role_panels.py:781"
+            ],
+            "title": "Manage Roles user can publish higher privileged role for self-assignment"
+          },
+          {
+            "locations": [
+              "commands/role_menu.py:60",
+              "commands/role_menu.py:342",
+              "commands/role_panels.py:781"
+            ],
+            "title": "Manage Roles user can publish higher privileged role for self-assignment"
+          }
+        ],
+        "source": "local_plugin"
+      },
+      "remediation": "Reject roles at or above the configuring member's top role when creating menus or panels, and limit self-assignable roles to an explicit allowlist.",
+      "rootCause": {
+        "evidenceRefs": [
+          "choice",
+          "assign",
+          "panelcheck",
+          "panelassign"
+        ],
+        "summary": "A Manage Roles member can configure a self-service menu or panel with a role above their own highest role but below the bot; a later click grants that role using the bot's authority."
+      },
+      "ruleId": "privilege_escalation",
+      "severity": {
+        "level": "high"
+      },
+      "summary": "A Manage Roles member can configure a self-service menu or panel with a role above their own highest role but below the bot; a later click grants that role using the bot's authority.",
+      "taxonomy": {
+        "category": "authorization",
+        "cwe": [
+          "CWE-863"
+        ]
+      },
+      "title": "Role manager can publish a higher role for self-assignment",
+      "validation": {
+        "limitations": [
+          "No runtime Discord or deployment reproduction."
+        ],
+        "method": "static source trace",
+        "summary": "A Manage Roles member can configure a self-service menu or panel with a role above their own highest role but below the bot; a later click grants that role using the bot's authority."
+      }
+    },
+    {
+      "attackPath": {
+        "dataflow": {
+          "summary": "`/say` authorizes guild Manage Messages or a `Staff` role name and sends caller content as the bot to a chosen channel without checking whether the caller can view or send there."
+        },
+        "reachability": {
+          "summary": "`/say` authorizes guild Manage Messages or a `Staff` role name and sends caller content as the bot to a chosen channel without checking whether the caller can view or send there."
+        },
+        "summary": "`/say` authorizes guild Manage Messages or a `Staff` role name and sends caller content as the bot to a chosen channel without checking whether the caller can view or send there."
+      },
+      "codeEvidence": [
+        {
+          "code": "return getattr(u.guild_permissions, \"manage_messages\", False) or any(r.name == \"Staff\" for r in getattr(u, \"roles\", []))",
+          "explanation": "The guard is unrelated to access in the destination channel.",
+          "id": "sayguard",
+          "label": "sayguard",
+          "language": "python",
+          "path": "commands/say.py",
+          "role": "root_control",
+          "startLine": 13
+        },
+        {
+          "code": "channel: discord.TextChannel,",
+          "explanation": "The caller selects the destination.",
+          "id": "saytarget",
+          "label": "saytarget",
+          "language": "python",
+          "path": "commands/say.py",
+          "role": "root_control",
+          "startLine": 31
+        },
+        {
+          "code": "sent = await channel.send(content=text or \"\", files=files or None, reference=ref, allowed_mentions=am)",
+          "explanation": "The bot posts with its own channel authority.",
+          "id": "saysink",
+          "label": "saysink",
+          "language": "python",
+          "path": "commands/say.py",
+          "role": "root_control",
+          "startLine": 68
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "rationale": "Validated by tracing the command guard and the bot operation in current source; affected deployment configuration was not reproduced."
+      },
+      "findingId": "csf_65c6499857610514092f74cb",
+      "fingerprints": {
+        "algorithm": "codex-security/v1",
+        "primary": "codex-security/v1:sha256:126c7add0a9f00bf08ed8dc4a0d9e605f6fb0c3b42912726827d512947542dc0"
+      },
+      "identity": {
+        "anchor": "candidate-say"
+      },
+      "locations": [
+        {
+          "path": "commands/say.py",
+          "startLine": 13
+        },
+        {
+          "path": "commands/say.py",
+          "startLine": 31
+        },
+        {
+          "path": "commands/say.py",
+          "startLine": 68
+        }
+      ],
+      "occurrenceId": "occ_71a6a9c568f9adb1920aef40",
+      "provenance": {
+        "candidateId": "candidate-say",
+        "originalCandidates": [
+          {
+            "locations": [
+              "commands/say.py:13",
+              "commands/say.py:31",
+              "commands/say.py:68"
+            ],
+            "title": "Say command posts as bot in channels caller cannot access"
+          },
+          {
+            "locations": [
+              "commands/say.py:13",
+              "commands/say.py:31",
+              "commands/say.py:68"
+            ],
+            "title": "Say command posts as bot in channels caller cannot access"
+          }
+        ],
+        "source": "local_plugin"
+      },
+      "remediation": "Check the caller's View Channel and Send Messages permissions for the target immediately before sending.",
+      "rootCause": {
+        "evidenceRefs": [
+          "sayguard",
+          "saytarget",
+          "saysink"
+        ],
+        "summary": "`/say` authorizes guild Manage Messages or a `Staff` role name and sends caller content as the bot to a chosen channel without checking whether the caller can view or send there."
+      },
+      "ruleId": "broken_access_control",
+      "severity": {
+        "level": "medium"
+      },
+      "summary": "`/say` authorizes guild Manage Messages or a `Staff` role name and sends caller content as the bot to a chosen channel without checking whether the caller can view or send there.",
+      "taxonomy": {
+        "category": "authorization",
+        "cwe": [
+          "CWE-862"
+        ]
+      },
+      "title": "Message manager can post as bot in another channel",
+      "validation": {
+        "limitations": [
+          "No runtime Discord or deployment reproduction."
+        ],
+        "method": "static source trace",
+        "summary": "`/say` authorizes guild Manage Messages or a `Staff` role name and sends caller content as the bot to a chosen channel without checking whether the caller can view or send there."
+      }
+    },
+    {
+      "attackPath": {
+        "dataflow": {
+          "summary": "Several commands treat mutable role names such as `Staff` as authorization; a user able to create and assign a duplicate-named role can invoke staff-only bot actions."
+        },
+        "reachability": {
+          "summary": "Several commands treat mutable role names such as `Staff` as authorization; a user able to create and assign a duplicate-named role can invoke staff-only bot actions."
+        },
+        "summary": "Several commands treat mutable role names such as `Staff` as authorization; a user able to create and assign a duplicate-named role can invoke staff-only bot actions."
+      },
+      "codeEvidence": [
+        {
+          "code": "if not any(role.name in (\"Admin\", \"S6 Professional\", \"Staff\") for role in interaction.user.roles):",
+          "explanation": "The restart guard compares nonunique names.",
+          "id": "restart",
+          "label": "restart",
+          "language": "python",
+          "path": "commands/moderation.py",
+          "role": "root_control",
+          "startLine": 350
+        },
+        {
+          "code": "if not any(role.name in (\"Staff\", \"S6 Professional\") for role in interaction.user.roles):",
+          "explanation": "The OSINT guard uses the same mutable names.",
+          "id": "osint",
+          "label": "osint",
+          "language": "python",
+          "path": "commands/osint.py",
+          "role": "root_control",
+          "startLine": 14
+        },
+        {
+          "code": "return getattr(u.guild_permissions, \"manage_messages\", False) or any(r.name == \"Staff\" for r in getattr(u, \"roles\", []))",
+          "explanation": "A duplicate Staff role grants bot messaging.",
+          "id": "botpost",
+          "label": "botpost",
+          "language": "python",
+          "path": "commands/say.py",
+          "role": "root_control",
+          "startLine": 13
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "rationale": "Validated by tracing the command guard and the bot operation in current source; affected deployment configuration was not reproduced."
+      },
+      "findingId": "csf_a579c7305bf7b0cac2d69b8f",
+      "fingerprints": {
+        "algorithm": "codex-security/v1",
+        "primary": "codex-security/v1:sha256:e5d035d194452f0df3cad57cea6c539d9e25b0c62a1f093a3b7dfff492a40ead"
+      },
+      "identity": {
+        "anchor": "duplicate-role-name-grants-staff-only-bot-actions"
+      },
+      "locations": [
+        {
+          "path": "commands/moderation.py",
+          "startLine": 350
+        },
+        {
+          "path": "commands/osint.py",
+          "startLine": 14
+        },
+        {
+          "path": "commands/say.py",
+          "startLine": 13
+        },
+        {
+          "path": "commands/tickets.py",
+          "startLine": 292
+        }
+      ],
+      "occurrenceId": "occ_100521df8a09f6ac6c28b5c0",
+      "provenance": {
+        "source": "local_plugin"
+      },
+      "remediation": "Use configured role IDs or explicit permission checks through a shared staff authorization helper.",
+      "rootCause": {
+        "evidenceRefs": [
+          "restart",
+          "osint",
+          "botpost"
+        ],
+        "summary": "Several commands treat mutable role names such as `Staff` as authorization; a user able to create and assign a duplicate-named role can invoke staff-only bot actions."
+      },
+      "ruleId": "improper_authorization",
+      "severity": {
+        "level": "medium"
+      },
+      "summary": "Several commands treat mutable role names such as `Staff` as authorization; a user able to create and assign a duplicate-named role can invoke staff-only bot actions.",
+      "taxonomy": {
+        "category": "authorization",
+        "cwe": [
+          "CWE-863"
+        ]
+      },
+      "title": "Duplicate role name grants staff-only bot actions",
+      "validation": {
+        "limitations": [
+          "No runtime Discord or deployment reproduction."
+        ],
+        "method": "static source trace",
+        "summary": "Several commands treat mutable role names such as `Staff` as authorization; a user able to create and assign a duplicate-named role can invoke staff-only bot actions."
+      }
+    }
+  ],
+  "scanId": "64eb8f05-2b8c-42c2-9506-358a510b6523",
+  "schemaVersion": "1.0"
+}

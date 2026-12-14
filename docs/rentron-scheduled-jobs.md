@@ -132,10 +132,9 @@ If any step raises, the bot logs the error and closes itself. The container rest
 3. **MC money sync: resolved in v0.2.2.** It previously read `.` when `MC_TOP_MONEY_FILE` was unset (an error every 90 s) and treated a missing file as an empty top 10, **removing the role from everyone**. Now an unset setting disables J5, and missing, unreadable or empty data skips the tick without changing roles; problems are logged once per change.
 4. **The content prune deletes pinned messages.** Nothing exempts them.
 5. **`/set_prune_config` runs the attachment prune immediately** when it saves. **`/forcerun` and `/content_prune_forcerun`** run immediately too.
-6. **No retention on backups or snapshots.**
-   - `/srv/rentron/backups/` gets a new archive on every deploy. (Docker images are pruned since v0.2.1; state backups are not.)
-   - `snapshots/` gets a new file every week.
-   - Nothing prunes either, so disk use grows without bound. Add a retention policy, or a cron on the VM.
+6. **Backup retention: partly resolved in v0.4.0.**
+   - `/srv/rentron*/backups/` still gets a new archive on every deploy, but the nightly host backup (02:15, root cron, `deploy/backup-rentron.sh`; see [deployment.md](deployment.md#nightly-off-host-backups)) keeps only the newest 10. The same job copies `/state` off-host to the NAS with restic (14 daily, 8 weekly, 6 monthly).
+   - `snapshots/` (J3) still gets a new file every week and nothing prunes it.
 7. **Scheduled messages are attempted once.** A failed send is deleted and the author is DMed. After an outage, every overdue row is sent at **10 per 30 s**.
 8. **Overdue scheduled messages are not skipped.** To cancel them before the bot restarts, delete the rows from `data/scheduled_messages.db` while the bot is stopped.
 9. **Drill timers are not enforced.** `ends_at` is informational. A drill stays active until someone runs `/drill end`.

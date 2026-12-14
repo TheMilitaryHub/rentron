@@ -317,7 +317,7 @@ def build_overview():
     doc = Doc(
         "Rentron: What the Bot Does",
         "A plain-language guide for TMH staff",
-        "Rentron: What the Bot Does  |  Draft v0.1  |  December 2026",
+        "Rentron: What the Bot Does  |  Draft v0.2 (Rentron v0.4.0)  |  December 2026",
     )
     doc.table(
         ["Who this is for", "What it covers"],
@@ -443,7 +443,7 @@ def build_sop01():
     doc = Doc(
         "SOP-01: Letting New Members In",
         "How to handle applications by hand when Rentron is not working",
-        "SOP-01 Letting New Members In  |  Draft v0.1  |  December 2026",
+        "SOP-01 Letting New Members In  |  Draft v0.2 (Rentron v0.4.0)  |  December 2026",
     )
     doc.table(
         ["Who this is for", "When to use it", "Time per applicant"],

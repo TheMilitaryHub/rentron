@@ -1,0 +1,106 @@
+{
+  "documentType": "codex-security.scan-manifest",
+  "scan": {
+    "artifacts": [
+      {
+        "mediaType": "application/json",
+        "path": "findings.json",
+        "sha256": "2c921c3a5989db2afa673ebf6d57d3053662bec61655286e2144cb3ac7d421a5"
+      }
+    ],
+    "completedAt": "2026-12-08T02:46:34.333081Z",
+    "findingsRef": "findings.json",
+    "id": "64eb8f05-2b8c-42c2-9506-358a510b6523",
+    "mode": "repository",
+    "preservedCheckpointHeads": {
+      ".": "checkpoint-heads/62a8bbc865ea4523a809271c72972669d712c746da19017e649b16426e2494da.json"
+    },
+    "preservedSources": {
+      "checkpoint-heads/62a8bbc865ea4523a809271c72972669d712c746da19017e649b16426e2494da.json": "62a8bbc865ea4523a809271c72972669d712c746da19017e649b16426e2494da",
+      "checkpoints/14fc5caffbad792ca741a0730d94fb539d68c02a1e1a880788514e1a840351ba.json": "14fc5caffbad792ca741a0730d94fb539d68c02a1e1a880788514e1a840351ba",
+      "checkpoints/691ab4332b611d79b849fc1ae8fde9b615c8fff1b0381b9a11fce5c5dc923902.json": "691ab4332b611d79b849fc1ae8fde9b615c8fff1b0381b9a11fce5c5dc923902",
+      "checkpoints/a6c7a102a2d78509b6128ca2b85e52bbe4256c1b787029beb795098ee3802757.json": "a6c7a102a2d78509b6128ca2b85e52bbe4256c1b787029beb795098ee3802757",
+      "checkpoints/a85681472bbba9250eeba1158fa3fee44a9c203178fa9d80fb2886a362c177bb.json": "0bb671ccef558e927d77f73929df180e72b5623ab2bcf725cd4a92dbbc7e8f55",
+      "checkpoints/caa1dfe71321df95365a17515b8bc54d0a399c271683262da20bc3021ca4b1d0.json": "caa1dfe71321df95365a17515b8bc54d0a399c271683262da20bc3021ca4b1d0",
+      "checkpoints/cc3b69f62dbd6d0b078f3d0749de82e3299e762ce7dbaaeed16c00cd77e8c954.json": "7eeb7f532331176ad06bde361a0dff7ecd8226a13708aadc358cf271c0be122e",
+      "checkpoints/e335aca207d7a1734da28f0724b8bc04a2dc5ece0acd77d530aa725562618e68.json": "0a00af48e1dc2121ed197536e9f5463ff297c8fdf94165a9684dea3ea9aa68da",
+      "source-order/8ee9b8a7864e3e4524e6b3aceff662c186b9006f819c7aaf6917b47d746af005.json": "8ee9b8a7864e3e4524e6b3aceff662c186b9006f819c7aaf6917b47d746af005"
+    },
+    "producer": {
+      "name": "codex-security-plugin",
+      "version": "0.1.34"
+    },
+    "review": {
+      "excludedPaths": []
+    },
+    "scope": {
+      "artifactsReviewed": [
+        "bot.py",
+        "commands/general.py",
+        "commands/say.py",
+        "commands/role_menu.py",
+        "commands/role_panels.py",
+        "commands/application.py",
+        "commands/resource_submit.py",
+        "commands/ssh.py",
+        "commands/osint.py",
+        "commands/moderation.py",
+        "commands/tickets.py",
+        "commands/scheduler.py",
+        "Dockerfile",
+        "deploy/compose.yaml",
+        ".env_sample",
+        "README.md",
+        ".github/workflows/ci.yml",
+        "docs/deployment.md"
+      ],
+      "excludePaths": [],
+      "includePaths": [
+        "."
+      ],
+      "limitations": [
+        "No independent baseline reviewer.",
+        "Deployment ACLs and Discord option acceptance not reproduced."
+      ],
+      "runtimeStatus": "Not executed; read-only offline source review.",
+      "summary": "Offline current-source review of Discord authorization, control API, deployment configuration, and embedded credentials.",
+      "validationMode": "static source trace"
+    },
+    "startedAt": "2026-12-08T02:42:10.386101Z",
+    "status": "completed",
+    "target": {
+      "displayName": "rentron",
+      "kind": "directory_snapshot",
+      "snapshotDigest": "codex-security-snapshot/v1:sha256:00e7328196983a5ce6209382d8856cfe211b3e238f7e1ecd7b72e76462a4a9c0",
+      "targetId": "target_sha256_375abccb953e4c57f8cc13f1b7e19d12cb5a1fb1ba0acfcafa7126e5703cf3db"
+    },
+    "threatModel": {
+      "assets": [
+        "Bot and integration credentials loaded from environment (bot.py:79-100; .env_sample:1,62,77-89)",
+        "Member applications, ticket content, and attachment links (commands/application.py:213-223; commands/general.py:434-443)",
+        "Guild roles, moderation authority, and local host authority (commands/role_menu.py:342; commands/ssh.py:59-72)"
+      ],
+      "assumptions": [
+        "No SECURITY.md was found.",
+        "Runtime Discord and deployment permissions were not reproduced."
+      ],
+      "attackerCapabilities": [
+        "Ordinary members can invoke available commands and interact with public views.",
+        "Users with Manage Roles or Manage Messages can reach additional bot operations but may have a lower role hierarchy or narrower channel access than the bot.",
+        "No internet exposure of the loopback control API is assumed."
+      ],
+      "securityObjectives": [
+        "Command authorization must apply to the selected target resource and the actor's own authority.",
+        "Only intended staff IDs or permissions may grant staff bot actions.",
+        "Secrets must remain outside committed source and unauthenticated responses."
+      ],
+      "summary": "Rentron is a Discord bot for onboarding, tickets, moderation, roles, music, and integrations (README.md:10-39). Discord messages and interactions enter `commands/`; `bot.py` also serves a loopback-bound control API (bot.py:90,994-996). The container runs as a nonroot user (Dockerfile:18-21).",
+      "trustBoundaries": [
+        "Discord users to command guards and component checks (commands/application.py:1313-1332; commands/osint.py:14-18)",
+        "Bot authority to target channel history and role changes (commands/general.py:412; commands/role_menu.py:342)",
+        "HTTP clients to bearer-token-protected control routes (bot.py:150-155,963-965)"
+      ]
+    }
+  },
+  "schemaVersion": "1.0"
+}
