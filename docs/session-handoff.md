@@ -8,9 +8,10 @@ merged into `local`, then promoted by PR `local` → `dev` → `main`.
 
 ## Versioning rule (from December 14)
 
-The owner's rule: bug fixes and new features raise the **minor** number (0.5.0);
-security revisions raise the **patch** number (0.4.1). Major stays for breaking
-releases. Recorded in [deployment.md → release notes](deployment.md) and AGENTS.md.
+The owner's rule: bug fixes and new features raise the **minor** number; security
+revisions raise the **patch** number; a release with both raises both. The patch
+number never resets (from 0.4.1: features → 0.5.1, security → 0.4.2, both → 0.5.2).
+Major stays for breaking releases. Recorded in [deployment.md → release notes](deployment.md) and AGENTS.md.
 
 ## Released baseline: v0.4.1 (Phase 2 security fixes)
 
@@ -56,7 +57,7 @@ See [CHANGELOG.md](../CHANGELOG.md).
 
 | Setting | Production | Development |
 |---|---|---|
-| `EMBER_ROLE_ID`, `MEDIC_ROLE_ID` | set | **unset** (tmh_dev falls back to name matching with a warning) |
+| `EMBER_ROLE_ID`, `MEDIC_ROLE_ID` | set | set December 14 in `.env`; the running container predates them and picks them up on its next recreate (the v0.4.1 dev deploy) |
 | `BOT_OPERATOR_ROLE_IDS` | unset | unset |
 
 ## Operations (added December 13)
@@ -143,7 +144,6 @@ Waiting on checks (no failures reported, just not yet done):
   role above the configurer's own, `/attach_search` on a channel the member cannot read,
   `/say` into a channel the member cannot post in, and a scheduled post with an
   `@everyone` ping from a member without Mention Everyone.
-- Decide whether to set `EMBER_ROLE_ID`/`MEDIC_ROLE_ID` on dev (production has them).
 - `/massshadowgenerator` in tmh_dev with a small list: preview counts, Cancel, another
   user's click refused, Confirm, audit-log reason.
 - Earlier manual checks still unreported: `/say`, ticket close and `/restart_bot` with
@@ -159,7 +159,7 @@ Candidate next work (none started; confirm with the owner):
   `/purgechannel` (3), high-risk roster (7), tickets (8), resource review buttons (9),
   content-prune defaults (11), `/set_prune_config` side effect (12). Items 3, 11 and 12
   are destructive-action safety and would ship as patch (security) releases; 7–9 are
-  mostly bug fixes (minor).
+  mostly bug fixes (minor); a release with both bumps both.
 - `snapshots/` (weekly server snapshots inside `/state`) still has no retention.
 - Owner's own list in [todo.md](todo.md) (MariaDB migration, LLM alert triage, nightly
   docs sync). Only tick items there once agreed done; never add or reword them.
@@ -171,6 +171,6 @@ Candidate next work (none started; confirm with the owner):
 > Recheck GitHub heads, open PRs, checkout status and both hosts. v0.4.1 (Phase 2
 > security fixes from the December 7 Codex scan) is done; confirm it is promoted and
 > both hosts report v0.4.1. Versioning: features and bug fixes bump minor, security
-> revisions bump patch. Then agree the next phase with the owner (overview §11 items).
+> revisions bump patch, both bumps both; patch never resets. Then agree the next phase with the owner (overview §11 items).
 > Never print tokens, push URLs, restic passwords or `.env` contents. Preserve drafts
 > and ignored state.
