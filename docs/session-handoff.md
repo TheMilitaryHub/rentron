@@ -15,20 +15,18 @@ Major stays for breaking releases. Recorded in [deployment.md → release notes]
 
 ## Released baseline: v0.4.1 (Phase 2 security fixes)
 
-The Phase 2 code (PR #64 → #65 → #66) reached production on December 14 at 02:50 UTC,
-while the changelog still had it under `[Unreleased]`, so the running builds report
-**v0.4.0**. The `release-0.4.1` branch dates that entry as **0.4.1** and refreshes the
-docs; once it is promoted to `dev` and `main`, both hosts rebuild and post one startup
-alert each showing v0.4.1. Check which state you are in before acting.
+The Phase 2 code (PR #64 → #65 → #66) first reached production on December 14 at
+02:50 UTC under `[Unreleased]`. PR #67 dated it as **0.4.1** and refreshed the docs;
+#68 and #69 promoted it. Both hosts now report v0.4.1 and recorded their startup alert.
 
-| Environment | Running image at writing | Host / Compose project | Disk free |
+| Environment | Running image | Host / Compose project | Disk free |
 |---|---|---|---|
-| Production | `ghcr.io/themilitaryhub/rentron:sha-a2acbdf52bedbc90451919b9f21b53aabe10626c` (`main`, labelled v0.4.0) | maynard-doc-vm / `rentron` (container `rentron-rentron-1`) | 18 GB of 59 GB |
-| Development | `ghcr.io/themilitaryhub/rentron:dev-sha-8d7c608e9d6bb8d69f568c7eddb65cbabdc8643f` (`dev`, labelled v0.4.0-dev) | maynard-doc-fed / `rentron-dev` (container `rentron-dev-rentron-1`) | 40 GB of 55 GB |
+| Production | `ghcr.io/themilitaryhub/rentron:sha-af3e9cf7e22123de0a2aa3cc324417fbe67b7183` (`main`, v0.4.1) | maynard-doc-vm / `rentron` (container `rentron-rentron-1`) | 18 GB of 59 GB |
+| Development | `ghcr.io/themilitaryhub/rentron:dev-sha-ad0175dd358be3c017e16f59a5f26eaf7115bb51` (`dev`, v0.4.1-dev) | maynard-doc-fed / `rentron-dev` (container `rentron-dev-rentron-1`) | 40 GB of 55 GB |
 
-Both containers were healthy, up 13 hours, with no ERROR lines in their logs. Branch
-heads at writing: `main` a2acbdf, `dev` 8d7c608, `local` aae6bd1; no open PRs before
-the v0.4.1 release PRs.
+Both containers were healthy with no ERROR lines after the deploy. Branch heads:
+`main` af3e9cf, `dev` ad0175d, `local` = `dev` plus this handoff update. 243 tests pass
+on Python 3.12.
 
 ## Releases so far
 
@@ -57,7 +55,7 @@ See [CHANGELOG.md](../CHANGELOG.md).
 
 | Setting | Production | Development |
 |---|---|---|
-| `EMBER_ROLE_ID`, `MEDIC_ROLE_ID` | set | set December 14 in `.env`; the running container predates them and picks them up on its next recreate (the v0.4.1 dev deploy) |
+| `EMBER_ROLE_ID`, `MEDIC_ROLE_ID` | set | set (added December 14, loaded by the v0.4.1 deploy) |
 | `BOT_OPERATOR_ROLE_IDS` | unset | unset |
 
 ## Operations (added December 13)
@@ -138,8 +136,6 @@ owner was told; nothing was changed.
 
 Waiting on checks (no failures reported, just not yet done):
 
-- Promote v0.4.1 (`release-0.4.1` → `local` → `dev` → `main`); confirm both startup
-  alerts show v0.4.1 and both containers are healthy.
 - In tmh_dev, exercise the v0.4.1 refusals: a role menu/panel/reaction role offering a
   role above the configurer's own, `/attach_search` on a channel the member cannot read,
   `/say` into a channel the member cannot post in, and a scheduled post with an
@@ -169,8 +165,7 @@ Candidate next work (none started; confirm with the owner):
 
 > Continue in TheMilitaryHub/rentron from AGENTS.md and docs/session-handoff.md.
 > Recheck GitHub heads, open PRs, checkout status and both hosts. v0.4.1 (Phase 2
-> security fixes from the December 7 Codex scan) is done; confirm it is promoted and
-> both hosts report v0.4.1. Versioning: features and bug fixes bump minor, security
+> security fixes from the December 7 Codex scan) runs on both hosts. Versioning: features and bug fixes bump minor, security
 > revisions bump patch, both bumps both; patch never resets. Then agree the next phase with the owner (overview §11 items).
 > Never print tokens, push URLs, restic passwords or `.env` contents. Preserve drafts
 > and ignored state.
