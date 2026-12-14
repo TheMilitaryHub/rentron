@@ -415,11 +415,11 @@ server's deployed release; `/clearemojis` is always dev-only. See the
 | `/purgechannel confirm …` | Administrator | Delete non-pinned messages (CSV log), or "nuke" mode: clone and delete the channel | **Yes.** Irreversible |
 | `/regexscan file.json` | Administrator | Regex search of all channel history → CSV | No (heavy) |
 | `/trace_act days log_channel` | Administrator | Inactivity report CSV. No kicks | No |
-| `/attach_search channel …` | (see section 11) | Attachment search → CSV | No |
+| `/attach_search channel …` | View Channel and Read Message History in the searched channel | Attachment search → CSV | No |
 | `/highriskroster*` (6 commands) | Administrator | Welfare roster: view, add, edit, remove, notes | Sync **overwrites notes** |
 | `/snapshot`, `/restore` | Administrator | See 5.11 | Restore creates |
 | Prune commands | Administrator | See 5.10 | **Yes** |
-| `/say` | Manage Messages or staff | Post as the bot | No |
+| `/say` | Manage Messages or staff, plus Send Messages in the target channel | Post as the bot (pings limited to the member's own rights) | No |
 | `/yoink` | Manage Expressions | Private preview/import from pasted emoji, raw IDs/CDN links, messages, CSV or server ID | Creates emoji after confirmation |
 | `/importemoji` | Manage Expressions | Copy custom emoji from a message; shares `/yoink`'s preview and duplicate protection | Creates emoji |
 | `/clearemojis` | Manage Expressions | Dev-only custom library clearing with pinned bot/server guards | **Yes**, private Delete all confirmation |
@@ -553,9 +553,10 @@ Not SOP content. Listed so they can be triaged separately, roughly most serious 
 1. **`/botpython`: resolved in `185db72`.** The command and the unused exec toolkit were removed, and `tests/test_no_discord_python.py` guards against them being reintroduced.
 2. **`/massshadowgenerator`: resolved in v0.4.0.** It now shows a private preview with the full list attached and bans only after the person who ran it presses the confirm button (5-minute timeout). Names must match exactly one member, with no substring matching and no name fallback after a failed ID ban, and name matching turns off when the member list is incomplete. The owner, the invoker, the bot, staff and anyone at or above the invoker's top role are never banned. Each ban's audit-log reason names who ran it, and the result is posted in the channel.
 3. **`/purgechannel` nuke mode** deletes the channel with no content log. Non-nuke mode posts deleted content publicly in the invoking channel.
-4. **Name-based authorization: resolved in v0.2.1** for staff/operator checks (now `STAFF_ROLE_ID`, permissions or `BOT_OPERATOR_ROLE_IDS`). Ember/Medic ticket tiers still match by name. Previously gated `/restart_bot`, `/blackbird`, `/say`, ticket closing and others. Anyone able to create or rename a role to one of those names gains those powers.
-5. **`/attach_search`** checks permissions in the invoking channel, not the target channel, so it can leak private-channel attachment links.
-6. **Scheduler:** any member who can talk in a channel can schedule bot posts or role pings there, with no mention restrictions.
+4. **Name-based authorization: resolved in v0.2.1** for staff/operator checks (now `STAFF_ROLE_ID`, permissions or `BOT_OPERATOR_ROLE_IDS`). Ember/Medic ticket tiers use `EMBER_ROLE_ID`/`MEDIC_ROLE_ID` since the Phase 2 security fixes, and match by name (with a warning) only while those are unset. Previously gated `/restart_bot`, `/blackbird`, `/say`, ticket closing and others. Anyone able to create or rename a role to one of those names gains those powers.
+5. **`/attach_search`: resolved (Phase 2 security fixes).** It previously checked permissions in the invoking channel, not the target channel, so it could leak private-channel attachment links. It now requires access to the searched channel and the log channel.
+6. **Scheduler: resolved (Phase 2 security fixes).** Scheduled posts and `!remind` pings are delivered with the author's own mention rights, and only if the author can still post in that channel.
+6a. **Self-service roles: resolved (Phase 2 security fixes).** A member with Manage Roles could publish a role above their own on a menu, panel or reaction role, and anyone clicking it received that role with the bot's authority (Codex scan finding 1). Configuration now checks the configuring member's hierarchy, and assignment never hands out @everyone, integration-managed or moderator-permission roles.
 7. **High-risk roster:** sync wipes journal notes, the 25-entry menu cap hides entries, and the data is plaintext.
 8. **Support tickets:**
    - A missing log channel means the channel is deleted with no transcript.
