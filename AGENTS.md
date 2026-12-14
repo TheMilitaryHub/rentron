@@ -16,6 +16,7 @@ Start with [docs/session-handoff.md](docs/session-handoff.md) for the dated stat
 ## Data and safety
 
 - Never print or commit bot tokens, webhook URLs, application documents, private server exports, SQLite databases, or VM `.env` contents. Ask for only nonsecret status when diagnosing configuration.
+- Save future security scan results in the repository being scanned, under `docs/security-scans/`. Use a dated subdirectory for each scan and include the report and any findings files that are safe to store in the repository. Link to the saved report in the scan summary.
 - Preserve the user's drafts under `docs/rentron-*.md`, `docs/sop/`, `docs/word/`, `docs/cy27-roadmap.md`, and `docs/todo.md`; edit them only to keep facts current, and do not regenerate `docs/word/` documents without being asked. Use explicit file paths when staging; never `git add -A`.
 - Use the bot's `/app_reset` command for a denied or stuck application. Do not edit application rows directly to reopen them.
 - The `Pending Application` flag grants the role after a completed submission, never on join. Approval grants `Verified` and the selected branch role and removes Pending. Confirm actual Discord roles after a test because role API failures may be logged or ignored.
