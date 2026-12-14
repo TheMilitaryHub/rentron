@@ -36,18 +36,24 @@ push() {
 
 staging=${RENTRON_BACKUP_STAGING:-/var/tmp}/rentron-backup-$RENTRON_BACKUP_TAG
 cleanup() { rm -rf -- "$staging"; }
-failed() {
-  local status=$? line=$1
-  trap - ERR
-  echo "[$(date)] Rentron backup ($RENTRON_BACKUP_TAG) FAILED at line $line (exit $status)"
-  push down "backup failed at line $line"
-  cleanup
-  exit "$status"
-}
-trap 'failed $LINENO' ERR
 
 exec 9>"${RENTRON_BACKUP_LOCK_DIR:-/run}/rentron-backup-$RENTRON_BACKUP_TAG.lock"
 flock -n 9 || { echo 'Another Rentron backup is running'; exit 1; }
+
+# Report from an EXIT trap, not only ERR: some failures (such as `source` of a
+# missing file) make bash exit without running the ERR trap.
+completed=false
+failed_line=unknown
+trap 'failed_line=$LINENO' ERR
+on_exit() {
+  local status=$?
+  if [[ "$completed" != true ]]; then
+    echo "[$(date)] Rentron backup ($RENTRON_BACKUP_TAG) FAILED near line $failed_line (exit $status)"
+    push down "backup failed near line $failed_line (exit $status)"
+  fi
+  cleanup
+}
+trap on_exit EXIT
 
 echo "[$(date)] Starting Rentron backup ($RENTRON_BACKUP_TAG)"
 # shellcheck source=/dev/null
@@ -69,7 +75,6 @@ mapfile -t old < <(find "$RENTRON_ROOT/backups" -maxdepth 1 -type f -name 'state
 for name in "${old[@]}"; do rm -f -- "$RENTRON_ROOT/backups/$name"; done
 echo "Local deploy archives: removed ${#old[@]}, kept up to $keep_local"
 
-cleanup
-trap - ERR
+completed=true
 push up "OK"
 echo "[$(date)] Rentron backup ($RENTRON_BACKUP_TAG) complete"

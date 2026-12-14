@@ -87,13 +87,17 @@ Manual checks not yet reported in tmh_dev or production:
 - Earlier onboarding checks (Pending → Verified + branch role on approval) remain
   unrevalidated; use `/app_reset` for test applications.
 
-Proposed **Phase 1**:
+**Phase 1** (complete, v0.3.0 and v0.4.0):
 
-1. Health endpoint reporting gateway readiness/latency, monitored by Uptime Kuma
-   (already running on maynard-doc-fed).
-2. Off-host backups of `/srv/rentron/state` with one test restore; retention for
-   `/srv/rentron*/backups`, which still grows by one archive per deploy.
-3. `/massshadowgenerator` preview/confirmation and audit logging.
+1. `/healthz` gateway health check; Uptime Kuma Push monitors #48 Rentron Prod and
+   #49 Rentron Dev (group Rentron, on maynard-doc-fed) receive a heartbeat every
+   60 s over the LAN. Outage alerting was tested on dev.
+2. Nightly 02:15 restic backups on both hosts to the NAS (192.168.130.17), with
+   restore tests passed on both; local deploy archives trimmed to 10. Kuma monitors
+   #50/#51 alert on a failed or missing backup. See the backups section of
+   [deployment.md](deployment.md).
+3. `/massshadowgenerator` preview and confirmation, exact-name matching, protected
+   accounts and invoker in the audit-log reason.
 
 Other known risks are listed in [rentron-overview.md §11](rentron-overview.md#11-risks-and-defects-found-during-review)
 and [rentron-scheduled-jobs.md](rentron-scheduled-jobs.md). The generated Word documents

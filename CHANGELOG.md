@@ -1,9 +1,11 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0] - 2026-12-13
 
 - The startup alert with release notes is posted once per build; restarting the same build no longer repeats it (Uptime Kuma reports restarts and outages).
 - Nightly off-host backups: `deploy/state_snapshot.py` takes a consistent copy of `/state` while the bot runs (SQLite online backup, integrity check, checksum manifest), and `deploy/backup-rentron.sh` stores it with `.env` and `compose.yaml` in an encrypted restic repository on the NAS, applies 14 daily / 8 weekly / 6 monthly retention and keeps the newest 10 local deploy archives.
+- Backup failures are reported from an exit handler, so every failure logs `FAILED` and pushes `down` to the optional Uptime Kuma backup monitor (a missing credentials file previously exited silently).
+- `/massshadowgenerator` now previews before banning: a private summary with the full plan attached, and bans only after its invoker presses the confirm button within 5 minutes. Names must match exactly one member (no substring matching, no name fallback after a failed ID ban, and none at all if the member list is incomplete). The owner, invoker, bot, staff and anyone at or above the invoker's top role are never banned. Each ban's audit-log reason names who ran it; the result is posted in the channel. Lists are capped at 1 MB and 2,000 entries.
 
 ## [0.3.0] - 2026-12-13
 
