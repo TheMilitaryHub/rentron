@@ -18,7 +18,11 @@ from discord import app_commands, Interaction, Attachment, File
 from discord.ext import commands
 from dotenv import load_dotenv
 from commands.botstats import format_bot_stats
-from utils import permissions
+import logging
+
+from utils import mass_ban, permissions
+
+mass_ban_log = logging.getLogger("rentron.moderation")
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(BASE_DIR / ".env")
@@ -38,186 +42,58 @@ class Moderation(commands.Cog):
         self.start_time = time.time()
         self.bot = bot
         self._lock = asyncio.Lock()
+        self._mass_ban_running: set[int] = set()
         self._data: dict[str, Any] = {}
         self._load()
 
 
-    def normalize_ban_entries(payload):
-        """
-        Accepts many shapes and returns a list of dicts: {"id": str|None, "username": str|None, "reason": str}
-        Accepted payloads:
-        - ["123", "456"]
-        - [{"id":"123","reason":"..."}]
-        - {"bans": [...]}
-        - {"123":"reason", "456":"reason"}
-        """
-        def is_id(x):
-            s = str(x).strip()
-            return s.isdigit() and 17 <= len(s) <= 20
-
-        entries = []
-
-        if isinstance(payload, dict) and "bans" in payload:
-            payload = payload["bans"]
-
-        if isinstance(payload, list):
-            for item in payload:
-                if isinstance(item, (str, int)) and is_id(item):
-                    entries.append({"id": str(item).strip(), "username": None, "reason": "No reason provided"})
-                elif isinstance(item, dict):
-                    uid = None
-                    for k in ("id", "user_id", "uid", "snowflake"):
-                        if k in item and is_id(item[k]):
-                            uid = str(item[k]).strip()
-                            break
-                    uname = None
-                    for k in ("username", "name", "display_name", "global_name"):
-                        if k in item and isinstance(item[k], str) and item[k].strip():
-                            uname = item[k].strip()
-                            break
-                    reason = item.get("reason") or "No reason provided"
-                    entries.append({"id": uid, "username": uname, "reason": reason})
-        elif isinstance(payload, dict):
-            for k, v in payload.items():
-                if is_id(k):
-                    entries.append({"id": k, "username": None, "reason": str(v) if v else "No reason provided"})
-
-        seen = set()
-        out = []
-        for e in entries:
-            key = ("id", e["id"]) if e["id"] else ("user", e["username"])
-            if key not in seen:
-                seen.add(key)
-                out.append(e)
-        return out
-    @app_commands.command(name="massshadowgenerator", description="Malachor-V Mass Shadow Generator.")
+    @app_commands.command(name="massshadowgenerator", description="Mass-ban from a JSON list, after a preview and your confirmation.")
     @app_commands.describe(file="Attach a .json file with ban entries")
     @app_commands.checks.has_permissions(ban_members=True)
+    @app_commands.guild_only()
     async def massshadowgenerator(self, interaction: Interaction, file: Attachment):
-        if not file.filename.endswith(".json"):
-            await interaction.response.send_message("Please upload a valid `.json` file.", ephemeral=True)
+        if not file.filename.lower().endswith(".json"):
+            await interaction.response.send_message("Please upload a `.json` file.", ephemeral=True)
             return
-
-        await interaction.response.defer(thinking=True)
-        message = await interaction.followup.send("Initializing mass shadow generator...")
+        if file.size > mass_ban.MAX_FILE_BYTES:
+            await interaction.response.send_message("That file is over 1 MB; split the list into smaller files.", ephemeral=True)
+            return
+        guild = interaction.guild
+        if guild.id in self._mass_ban_running:
+            await interaction.response.send_message("A mass ban is already running in this server.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
 
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(file.url) as resp:
-                    if resp.status != 200:
-                        await message.edit(content="Failed to download JSON.")
-                        return
-                    content = await resp.text()
+            entries = mass_ban.parse_payload(json.loads(await file.read()))
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            await interaction.followup.send(f"That file is not valid JSON: {exc}", ephemeral=True)
+            return
+        except mass_ban.MassBanError as exc:
+            await interaction.followup.send(str(exc), ephemeral=True)
+            return
 
+        if not guild.chunked:
             try:
-                data = json.loads(content)
-                raw = data["bans"] if isinstance(data, dict) and "bans" in data else data
-                ban_entries = []
-                for item in raw:
-                    if isinstance(item, (str, int)) and str(item).isdigit():
-                        ban_entries.append({"id": str(item), "username": None, "reason": "No reason provided"})
-                    elif isinstance(item, dict):
-                        ban_entries.append({
-                            "id": str(item.get("id") or item.get("user_id") or item.get("uid") or item.get("snowflake") or "").strip() or None,
-                            "username": (item.get("username") or item.get("name") or item.get("display_name") or item.get("global_name")),
-                            "reason": item.get("reason") or "No reason provided"
-                        })
-            except json.JSONDecodeError as e:
-                await message.edit(content=f"Invalid JSON format: {e}")
-                return
+                await guild.chunk()
+            except (discord.HTTPException, discord.ClientException):
+                mass_ban_log.warning("Could not load the full member list; name matching is disabled for this run")
+        members = list(guild.members)
+        plan = mass_ban.build_plan(entries, members, mass_ban.protected_ids(self.bot, interaction, members),
+                                   match_names=guild.chunked)
+        report = File(io.BytesIO(mass_ban.report(plan).encode("utf-8")), filename="mass-ban-preview.txt")
+        if not plan.targets:
+            await interaction.followup.send(
+                "Nothing to ban.\n" + mass_ban.summary(plan), file=report, ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none())
+            return
+        view = mass_ban.MassBanPreview(self._mass_ban_running, interaction.user.id, plan)
+        view.message = await interaction.followup.send(
+            "**Mass ban preview.** Nobody has been banned yet. Check the attached list, then confirm or cancel "
+            "within 5 minutes.\n" + mass_ban.summary(plan),
+            file=report, view=view, ephemeral=True, wait=True,
+            allowed_mentions=discord.AllowedMentions.none())
 
-            guild = interaction.guild
-
-            try:
-                async for _ in guild.fetch_members(limit=None):
-                    pass
-            except Exception:
-                pass
-
-            name_map = {}
-            for m in guild.members:
-                for k in (m.name, m.display_name, m.global_name or ""):
-                    if k:
-                        name_map.setdefault(k.lower(), m)
-
-            total = len(ban_entries)
-            banned = failed = skipped_dup = 0
-            update_every = max(1, total // 25) if total else 1
-            seen_ids: set[int] = set()
-
-            for index, entry in enumerate(ban_entries, start=1):
-                user_obj = None
-                reason = (entry.get("reason") or "No reason provided")[:512]
-                raw_id = entry.get("id")
-
-                target_id: int | None = None
-                if raw_id and str(raw_id).isdigit():
-                    target_id = int(raw_id)
-
-                if target_id:
-                    if target_id in seen_ids:
-                        skipped_dup += 1
-                    else:
-                        try:
-                            await guild.ban(discord.Object(id=target_id), reason=reason)
-                            seen_ids.add(target_id)
-                            banned += 1
-                        except Exception as e:
-                            uname = (entry.get("username") or "").strip().lower()
-                            if uname:
-                                user_obj = name_map.get(uname)
-                                if user_obj is None:
-                                    candidates = [m for k, m in name_map.items() if uname in k]
-                                    if len(candidates) == 1:
-                                        user_obj = candidates[0]
-                            if user_obj:
-                                try:
-                                    await guild.ban(user_obj, reason=reason)
-                                    seen_ids.add(int(user_obj.id))
-                                    banned += 1
-                                except Exception as ee:
-                                    failed += 1
-                                    print(f"Failed to ban {target_id} via fallback: {ee}")
-                            else:
-                                failed += 1
-                                print(f"Failed to ban {target_id}: {e}")
-                else:
-                    uname = (entry.get("username") or "").strip().lower()
-                    if not uname:
-                        failed += 1
-                    else:
-                        user_obj = name_map.get(uname)
-                        if user_obj is None:
-                            candidates = [m for k, m in name_map.items() if uname in k]
-                            if len(candidates) == 1:
-                                user_obj = candidates[0]
-                        if user_obj:
-                            tid = int(user_obj.id)
-                            if tid in seen_ids:
-                                skipped_dup += 1
-                            else:
-                                try:
-                                    await guild.ban(user_obj, reason=reason)
-                                    seen_ids.add(tid)
-                                    banned += 1
-                                except Exception as e:
-                                    failed += 1
-                                    print(f"Failed to ban {tid}: {e}")
-                        else:
-                            failed += 1
-
-                if index % update_every == 0 or index == total:
-                    bar = progress_bar(index, total)
-                    await message.edit(content=f"{bar}\nProgress: {index}/{total}")
-
-            await message.edit(
-                content=(
-                    "Mass Shadow Generator complete.\n"
-                    f"Banned: {banned}\nFailed: {failed}\nSkipped (duplicate): {skipped_dup}"
-                )
-            )
-        except Exception as e:
-            await message.edit(content=f"Error: {e}")
     @app_commands.command(name="parse_zip", description="Parse a zip of .txt files into a banlist JSON and Excel.")
     @app_commands.describe(file="Upload a zip file containing .txt files with user info.")
     @app_commands.checks.has_permissions(ban_members=True)
