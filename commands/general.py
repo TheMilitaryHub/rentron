@@ -401,6 +401,15 @@ async def attach_search(
         await interaction.followup.send("Provide a query or an ext filter.", ephemeral=True)
         return
 
+    # The decorator checks the channel the command ran in; the bot reads `channel`
+    # and posts to `log_channel` with its own access, so check the member's too.
+    problem = permissions.channel_access_problem(interaction.user, channel, "view_channel", "read_message_history")
+    if problem is None and log_channel is not None:
+        problem = permissions.channel_access_problem(interaction.user, log_channel, "view_channel", "send_messages")
+    if problem:
+        await interaction.followup.send(problem, ephemeral=True)
+        return
+
     exts = None
     if ext:
         exts = {"." + e.strip(". ").lower() for e in ext.split(",") if e.strip()}
