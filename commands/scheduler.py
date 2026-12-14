@@ -13,6 +13,8 @@ from discord import Interaction, TextChannel, app_commands
 from discord.ext import commands, tasks
 from discord.ui import Modal, Select, TextInput, View, button
 
+from utils import permissions
+
 DB_PATH = Path(__file__).resolve().parents[1] / "data" / "scheduled_messages.db"
 CHECK_INTERVAL_SECONDS = 30
 DEFAULT_TZ_NAME = os.getenv("SCHEDULER_DEFAULT_TZ", "").strip()
@@ -206,8 +208,9 @@ class MessageScheduler(commands.Cog):
             await interaction.response.send_message("Please choose a text channel to schedule the message in.", ephemeral=True)
             return
 
-        if not target_channel.permissions_for(interaction.user).send_messages:
-            await interaction.response.send_message("You do not have permission to send messages in that channel.", ephemeral=True)
+        problem = permissions.channel_access_problem(interaction.user, target_channel, "view_channel", "send_messages")
+        if problem:
+            await interaction.response.send_message(problem, ephemeral=True)
             return
 
         await interaction.response.send_message(
@@ -311,8 +314,21 @@ class MessageScheduler(commands.Cog):
             self.delete_row(schedule_id)
             return
 
+        # Deliver with the author's current authority: they must still be able to
+        # post there, and the bot pings only what they could ping themselves.
+        author = channel.guild.get_member(author_id)
+        if author is None:
+            try:
+                author = await channel.guild.fetch_member(author_id)
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                author = None
+        if author is None or permissions.missing_channel_permissions(author, channel, "view_channel", "send_messages"):
+            await self.notify_failure(author_id, f"You can no longer post in {channel.mention}, so it was not sent.")
+            self.delete_row(schedule_id)
+            return
+
         try:
-            await channel.send(content)
+            await channel.send(content, allowed_mentions=permissions.allowed_mentions_for(author, channel))
         except discord.Forbidden:
             await self.notify_failure(author_id, f"No permission to send in {channel.mention}.")
         except discord.HTTPException as exc:

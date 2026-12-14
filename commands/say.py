@@ -44,6 +44,12 @@ class Say(commands.Cog):
             await i.response.send_message("Denied", ephemeral=True); return
         if not text and not any((file1, file2, file3, file4, file5)):
             await i.response.send_message("Provide text or at least one file.", ephemeral=True); return
+        needed = ["view_channel", "send_messages"]
+        if any((file1, file2, file3, file4, file5)):
+            needed.append("attach_files")
+        problem = permissions.channel_access_problem(i.user, channel, *needed)
+        if problem:
+            await i.response.send_message(problem, ephemeral=True); return
 
         await i.response.defer(ephemeral=True)
         ref = None
@@ -56,7 +62,8 @@ class Say(commands.Cog):
                 except Exception:
                     pass
 
-        am = discord.AllowedMentions.none() if silent else discord.AllowedMentions.all()
+        # Never ping more than the member could ping themselves in that channel.
+        am = discord.AllowedMentions.none() if silent else permissions.allowed_mentions_for(i.user, channel)
         files = []
         for a in (file1, file2, file3, file4, file5):
             if a:
