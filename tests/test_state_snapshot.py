@@ -126,13 +126,18 @@ class BackupScriptTests(unittest.TestCase):
             encoding="utf-8",
         )
         restic.chmod(0o755)
+        self.pushes = self.dir / "pushes.log"
+        curl = self.bin / "curl"
+        curl.write_text(f'#!/bin/bash\necho "$*" >> "{self.pushes}"\nexit 0\n', encoding="utf-8")
+        curl.chmod(0o755)
         self.restic_env = self.dir / "restic.env"
         self.restic_env.write_text("export RESTIC_REPOSITORY=/nowhere\n", encoding="utf-8")
         self.config = self.dir / "backup.conf"
         self.config.write_text(
             f"RENTRON_ROOT={self.root}\nRENTRON_BACKUP_TAG=rentron-test\n"
             f"RESTIC_ENV_FILE={self.restic_env}\nRENTRON_KEEP_LOCAL_ARCHIVES=10\n"
-            f"RENTRON_BACKUP_STAGING={self.dir}\nRENTRON_BACKUP_LOCK_DIR={self.dir}\n",
+            f"RENTRON_BACKUP_STAGING={self.dir}\nRENTRON_BACKUP_LOCK_DIR={self.dir}\n"
+            "RENTRON_BACKUP_PUSH_URL=http://kuma.test/api/push/token\n",
             encoding="utf-8",
         )
 
@@ -169,9 +174,27 @@ class BackupScriptTests(unittest.TestCase):
         self.assertEqual(self.log.read_text(encoding="utf-8").splitlines(), ["cat config"])
         self.assertEqual(len(list((self.root / "backups").glob("state-*.tgz"))), 13)
 
+    def push_statuses(self):
+        if not self.pushes.exists():
+            return []
+        return [line.split("status=")[1].split()[0] for line in self.pushes.read_text(encoding="utf-8").splitlines()]
+
+    def test_success_pushes_up_once(self):
+        self.assertEqual(self.run_backup().returncode, 0)
+        self.assertEqual(self.push_statuses(), ["up"])
+
+    def test_missing_restic_env_file_still_reports_failure(self):
+        # bash exits on `source` of a missing file without running the ERR trap
+        self.restic_env.unlink()
+        result = self.run_backup()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("FAILED", result.stdout)
+        self.assertEqual(self.push_statuses(), ["down"])
+
     def test_failed_backup_keeps_local_archives_and_cleans_staging(self):
         result = self.run_backup(FAKE_RESTIC_FAIL="backup")
         self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.push_statuses(), ["down"])
         self.assertEqual(len(list((self.root / "backups").glob("state-*.tgz"))), 13)
         self.assertFalse((self.dir / "rentron-backup-rentron-test").exists())
 

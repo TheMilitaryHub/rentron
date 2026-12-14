@@ -133,8 +133,10 @@ RENTRON_ROOT=/srv/rentron            # or /srv/rentron-dev
 RENTRON_BACKUP_TAG=rentron           # or rentron-dev
 RESTIC_ENV_FILE=/root/.restic.env
 RENTRON_KEEP_LOCAL_ARCHIVES=10
-# RENTRON_BACKUP_PUSH_URL=<optional Uptime Kuma push URL>
+RENTRON_BACKUP_PUSH_URL=<Uptime Kuma push URL>  # optional
 ```
+
+The push URL feeds Kuma Push monitors #50 Rentron Backup Prod and #51 Rentron Backup Dev (group Rentron). Each run pushes `up` on success and `down` on any failure; the monitors also alert if no push arrives within 26 hours.
 
 The scripts are installed by hand, not by the deploy workflow. After a change reaches `main`, reinstall them from a `main` checkout:
 
