@@ -18,7 +18,7 @@ def build_manual():
     doc = Doc(
         "Rentron User Manual",
         "Everything the bot can do, and how to use it",
-        "Rentron User Manual  |  Draft v0.1  |  December 2026",
+        "Rentron User Manual  |  Draft v0.2 (Rentron v0.4.0)  |  December 2026",
     )
     doc.table(
         ["Who this is for", "How it is organised"],
@@ -185,7 +185,6 @@ def build_manual():
             ["/tts", "The bot reads your text aloud in a voice channel. /tts_voices lists voices."],
             ["/vsp", "Works out Army Voluntary Separation Pay from your pay and years of service."],
             ["/encode  /decode", "Scramble a message into a code, and turn a code back into text."],
-            ["/gitissue", "Report a bug or idea for the bot to its developers."],
             ["/help", "Lists every command and what it does."],
             ["/privacy", "Shows the bot\u2019s privacy policy."],
             ["/botstats", "Shows how long the bot has been running, its response speed and member counts."],
@@ -255,7 +254,7 @@ def build_manual():
         ("Choose a ticket and click Claim Selected.", ["A private channel opens for you, the member and your team."]),
         ("Help the member in that channel.", []),
         ("When finished, click Close Ticket.",
-         ["Only **Admin**, **Moderator** or **Staff** roles can close tickets. Ember and Medic should ask a Staff member.",
+         ["Only the **Staff** role, or staff with the **Manage Channels** permission, can close tickets. Ember and Medic should ask a Staff member.",
           "A record of the conversation is saved, and the channel is deleted after 5 seconds."]),
     ])
 
@@ -405,7 +404,7 @@ def build_manual():
     doc.table(
         ["Command", "Who", "What it does"],
         [
-            ["\u26a0\ufe0f /massshadowgenerator", "Staff who can ban", "Bans everyone on an uploaded list. **No preview and no confirmation.** Check the list carefully first."],
+            ["\u26a0\ufe0f /massshadowgenerator", "Staff who can ban", "Bans everyone on an uploaded list. First shows **you alone** a preview with the full list attached; nobody is banned until you press **Ban** within 5 minutes. Names must match exactly one member. The server owner, you, the bot, staff and anyone at or above your highest role are never banned. Each ban\u2019s Audit Log reason names who ran it."],
             ["/parse_zip", "Staff who can ban", "Turns a zip of text files into a ban list. Bans nobody by itself. The result is posted publicly."],
             ["\u26a0\ufe0f /purgechannel", ADMINS, "Deletes all messages in a channel, either by rebuilding the channel or by deleting everything except pinned messages. **Cannot be undone.**"],
             ["/regexscan", ADMINS, "Searches every channel\u2019s history for patterns from an uploaded file. Can take a long time."],
@@ -441,10 +440,11 @@ def build_manual():
     doc.table(
         ["Command", "Who", "What it does"],
         [
-            ["/restart_bot", "Roles named Admin, S6 Professional or Staff", "Restarts the bot. It is unavailable for a minute or two."],
+            ["/restart_bot", "Admins, the Staff role or bot operator roles", "Restarts the bot. It is unavailable for a minute or two."],
             ["/sync", ADMINS, "Refreshes the command list. Normally not needed. Restarting does this."],
             ["/cookies", SENIOR, "Uploads a file the music player needs to keep working with YouTube."],
             ["/gpg_link  /gpg_unlink", ADMINS, "Connect or disconnect a member\u2019s encryption key for /encode."],
+            ["/gitissue", "Staff", "Report a bug or idea for the bot to its developers."],
         ],
         widths=[4, 4.5, 9],
     )
@@ -452,8 +452,7 @@ def build_manual():
     doc.para("These exist but are not for day-to-day use and are being reviewed. Do not use them without "
              "agreement from [[bot owner]].")
     doc.bullets([
-        "**/shellstart  /shellclose**: remote control of the bot\u2019s computer. Switched off.",
-        "**/blackbird**: an online account-lookup tool.",
+        f"**/blackbird**: an online account-lookup tool. Who: **{ADMINS}, the Staff role or bot operator roles**.",
     ])
 
     # ================================================================ PART 5
@@ -466,7 +465,7 @@ def build_manual():
         ["/app_reset", "Clear an application so the person can apply again", SENIOR],
         ["/attach_search", "Find files posted in a channel", "Staff"],
         ["/backfill_mee6_logs", "Import old join and leave history", ADMINS],
-        ["/blackbird", "Online account lookup (restricted)", "Roles named Staff or S6 Professional"],
+        ["/blackbird", "Online account lookup (restricted)", "Admins, the Staff role or bot operator roles"],
         ["/botstats", "Bot uptime and member counts", EVERYONE],
         ["/calendar", "Community events for a month", EVERYONE],
         ["/cleanup_exit_buttons", "One-off tidy-up of old leave-log messages", ADMINS],
@@ -480,7 +479,7 @@ def build_manual():
         ["/exportkey  /rotatekey  /gpg_import", "Encryption key tools for /encode", EVERYONE],
         ["/feedback_panel close / create / list", "Manage anonymous feedback boxes", SENIOR],
         ["/forcerun \u26a0\ufe0f", "Run the file clean-up now", ADMINS],
-        ["/gitissue", "Report a bot bug or idea", EVERYONE],
+        ["/gitissue", "Report a bot bug or idea", "Staff"],
         ["/gpg_link  /gpg_unlink", "Connect a member\u2019s encryption key", ADMINS],
         ["/help", "List all commands", EVERYONE],
         ["/highriskroster (and _add, _edit, _note, _remove, _view)", "High Risk roster", ADMINS],
@@ -489,7 +488,7 @@ def build_manual():
         ["/leaderboard", "Top 20 chat levels", EVERYONE],
         ["/list_pending", "Applications waiting for review", SENIOR],
         ["/massmove", "Move everyone between voice channels", "Staff who can move members"],
-        ["/massshadowgenerator \u26a0\ufe0f", "Ban everyone on a list", "Staff who can ban"],
+        ["/massshadowgenerator \u26a0\ufe0f", "Ban everyone on a list, after a preview you confirm", "Staff who can ban"],
         ["/next_prune", "When the next file clean-up runs", ADMINS],
         ["/note add / edit / export / list / remove / search", "Private staff notes", MODS],
         ["/outofoffice", "Away message when you are mentioned", EVERYONE],
@@ -504,14 +503,13 @@ def build_manual():
         ["/remove_pending", "Remove an application card\u2019s record (use /app_reset instead)", SENIOR],
         ["/resetcolor  /rolecolor", "Personal name colour", EVERYONE],
         ["/resource panel / tables", "Resource suggestion setup", SENIOR],
-        ["/restart_bot", "Restart the bot", "Roles named Admin, S6 Professional or Staff"],
+        ["/restart_bot", "Restart the bot", "Admins, the Staff role or bot operator roles"],
         ["/restore  /snapshot", "Server backup and rebuild", ADMINS],
         ["/roles add / migrate / panels / post / remove / setup", "Role picker panels", ROLEMGR],
         ["/say", "Post as the bot", f"{MODS} or Staff role"],
         ["/schedulemsg  !remind", "Scheduled messages and role reminders", EVERYONE],
         ["/set_prune_config \u26a0\ufe0f", "Set up the file clean-up (runs immediately)", ADMINS],
         ["/setup_ticket_panel", "Post the help ticket panel", SENIOR],
-        ["/shellstart  /shellclose", "Remote control of the bot\u2019s computer (switched off)", "One named person only"],
         ["/sync", "Refresh the command list", ADMINS],
         ["/tts  /tts_voices", "Read text aloud in voice", EVERYONE],
         ["/verify_user", "Skip the maths check for a member", SENIOR],
@@ -544,14 +542,16 @@ def build_manual():
     doc.table(
         ["Role name", "Used for"],
         [
-            ["Staff", "Taking and closing help tickets, word-alert pings, /say, /restart_bot, /blackbird, no chat levels for staff"],
+            ["Staff", "Word-alert pings, and no chat levels for staff"],
             ["Ember, Medic", "Taking Ember and Medic tickets"],
-            ["Admin, Moderator", "Closing help tickets"],
-            ["S6 Professional", "/restart_bot, /blackbird"],
             ["Name colour roles", "The Name Colour panel"],
         ],
         widths=[4.5, 13],
     )
+    doc.para("Everything else that is limited to staff (Staff tickets, closing tickets, /say, /gitissue, /restart_bot, "
+             "/blackbird and the application tools) checks the **Staff role itself** or Discord permissions, not the "
+             "role\u2019s name, so renaming the Staff role does not affect those. The bot maintainer can also mark extra "
+             "roles (such as S6 Professional) as bot operators, who may use /restart_bot and /blackbird.")
 
     # ---- reviewer page
     doc.page_break()
@@ -562,7 +562,7 @@ def build_manual():
         "What Ember and Medic tickets are for",
         "Who can access the anonymous feedback record",
         "Bot owner / maintainer contact",
-        "Whether member-facing extras (music, /encode, /vsp, /gitissue) should stay in the member section, "
+        "Whether member-facing extras (music, /encode, /vsp) should stay in the member section, "
         "or be dropped from the manual",
         "Whether restricted tools should be listed at all in a manual shared with all staff",
     ])

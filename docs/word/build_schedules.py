@@ -11,7 +11,7 @@ def build():
     doc = Doc(
         "Rentron: Scheduled Jobs and Automation",
         "What the bot does on its own, when, and what to do if something looks wrong",
-        "Rentron Scheduled Jobs  |  Draft v0.1  |  December 2026",
+        "Rentron Scheduled Jobs  |  Draft v0.2 (Rentron v0.4.0)  |  December 2026",
     )
     doc.table(
         ["Who this is for", "What it covers"],
@@ -22,7 +22,8 @@ def build():
 
     doc.h1("1. The short version")
     doc.bullets([
-        "Every timed job runs **inside the bot**. There is no separate scheduler. **If the bot is down, all of these jobs stop.**",
+        "Almost every timed job runs **inside the bot**. **If the bot is down, those jobs stop.** The nightly data backup is the exception: it runs on the server (section 2).",
+        "A monitoring system checks the bot every minute and alerts the bot maintainer within about 3 minutes if it goes down.",
         "Most jobs run **a set time after they last ran**, not at a fixed time of day. "
         "\u201cEvery 2 days\u201d means 2 days after the last run, whatever time that was.",
         "When the bot restarts, every job checks straight away whether it is due.",
@@ -51,8 +52,13 @@ def build():
              "A file posted in [[backup log channel]]"],
             ["**Minecraft money role**",
              "Every 90 seconds",
-             "Gives the money role to the top 10 richest Minecraft players and takes it from everyone else.",
+             "Gives the money role to the top 10 richest Minecraft players and takes it from everyone else. "
+             "If the bot cannot read the Minecraft money list, it **changes nobody\u2019s role** until it can.",
              "Members\u2019 roles change"],
+            ["**Health heartbeat**",
+             "Every 60 seconds",
+             "Tells the monitoring system the bot is connected to Discord and responding.",
+             "Nothing, unless it stops: then the bot maintainer gets an alert"],
             ["**Practice drill messages**",
              "Checks every 10 seconds",
              "Posts the timed \u201cInject\u201d messages during a /drill practice.",
@@ -68,6 +74,19 @@ def build():
         "The **message clean-up** deletes pinned messages too. Do not keep anything important in the clean-up channel.",
         "Changing the file clean-up with **/set_prune_config** runs a clean-up **straight away**.",
     ])
+
+    doc.h2("Job that runs on the server, outside the bot")
+    doc.table(
+        ["Job", "How often", "What it does", "Where you see it"],
+        [
+            ["**Nightly data backup**",
+             "Every night at 2:15 am (server time)",
+             "Copies all the bot\u2019s saved data (applications, tickets, levels, settings) to a separate backup server, encrypted. "
+             "Keeps 14 daily, 8 weekly and 6 monthly copies. The bot keeps running while it happens.",
+             "Nothing, unless it fails or does not run: then the bot maintainer gets an alert"],
+        ],
+        widths=[3.4, 3.3, 7.3, 3.5],
+    )
 
     doc.h2("Short timers that are lost on restart")
     doc.para("These only live in the bot\u2019s memory. A restart wipes them.")
@@ -86,11 +105,12 @@ def build():
         ("Reconnects every button.",
          ["Apply, Verify, ticket buttons, role panels and feedback panels.",
           "Application cards waiting for review get their buttons back."]),
-        ("Starts its health check.", ["This tells the server the bot is ready."]),
-        ("Posts \u201cRentron: Bot started and ready\u201d in [[status channel]].", []),
+        ("Reports itself healthy.", ["The health check and the monitoring heartbeat start."]),
+        ("After an update only: posts \u201cRentron: Bot started and ready\u201d with the new version and its release notes in [[status channel]].",
+         ["A plain restart of the same version posts nothing."]),
     ])
     doc.callout("tip", "If the bot shows as online but buttons say \u201cThis interaction failed\u201d, it has not finished starting. "
-                       "Wait 5 minutes. If you still see no \u201cstarted and ready\u201d message in [[status channel]], tell the bot maintainer.")
+                       "Wait 5 minutes. If it still fails, tell the bot maintainer.")
 
     doc.h1("4. How updates reach the live bot")
     doc.para("Changes to the bot go through these stages. Everything after the merge is automatic.")
@@ -112,18 +132,18 @@ def build():
     doc.table(
         ["What you notice", "What it probably means", "What to do"],
         [
-            ["The bot is offline and no \u201cstarted and ready\u201d message appears for more than 15 minutes",
-             "The bot is stuck or failing to start. It will **not** fix itself if it is stuck.",
-             "Tell the bot maintainer. Follow SOP-04 (bot outage)."],
+            ["The bot is offline, or buttons still fail, for more than 15 minutes",
+             "The bot is stuck or failing to start. It will **not** fix itself if it is stuck. The monitoring system will already have alerted the bot maintainer.",
+             "Check the maintainer knows. Follow SOP-04 (bot outage)."],
             ["A pile of old scheduled messages suddenly posts at once",
              "The bot was down and is catching up. It sends 10 every 30 seconds.",
              "Normal after an outage. Delete any that are no longer relevant."],
             ["Lots of messages vanish from the clean-up channel",
              "The 2-day message clean-up ran, or ran early after a restart.",
              "Normal. Check the deleted-messages list in the log channel if needed."],
-            ["Everyone lost the Minecraft money role",
-             "The bot cannot read the Minecraft money list.",
-             "Tell the bot maintainer. The roles come back once the list is readable."],
+            ["The Minecraft money role has stopped changing",
+             "The bot cannot read the Minecraft money list, so it leaves everyone\u2019s role as it is.",
+             "Tell the bot maintainer. Roles update again once the list is readable."],
             ["The same \u201cRepeated Malfunction\u201d keeps appearing in [[bug report channel]]",
              "Something in the bot keeps failing.",
              "Tell the bot maintainer, and include the message."],
@@ -169,9 +189,9 @@ def build():
         "Names of the status, bug report, clean-up log and backup log channels",
         "Which channel the message clean-up applies to. If the setting is missing, the bot uses a built-in channel from the old setup",
         "Whether the file clean-up is still wanted, and on which channel",
-        "That the Minecraft money list file is set up on the new host (otherwise everyone loses the role)",
+        "That the Minecraft money list file is set up on the new host (otherwise the money role never changes)",
+        "Name of the channel where the bot maintainer receives monitoring alerts",
         "The time zone used for scheduled messages",
-        "A clean-up plan for old backups, which are never deleted automatically",
         "Contacts for the bot maintainer",
     ])
     doc.save("Rentron - Scheduled Jobs and Automation.docx")
