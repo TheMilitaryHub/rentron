@@ -11,6 +11,8 @@ from discord import Interaction, TextChannel
 from discord import app_commands
 from discord.ext import commands
 
+from utils import permissions
+
 
 ROLE_MENU_FILE = Path("data/role_menus.json")
 ROLE_REACT_FILE = Path("data/react_roles.json")
@@ -183,6 +185,12 @@ class RoleMenuBuilderView(discord.ui.View):
         if not self.current_roles:
             await interaction.response.send_message("Select at least one role.", ephemeral=True)
             return
+        problems = [p for p in (permissions.role_grant_problem(interaction.user, r) for r in self.current_roles) if p]
+        if problems:
+            await interaction.response.send_message(
+                "**Not publishing.** A self-service menu can't hand out these roles:\n"
+                + "\n".join(f"• {p}" for p in problems[:10]), ephemeral=True)
+            return
         await interaction.response.defer(ephemeral=True)
         entries = []
         for role in self.current_roles:
@@ -326,6 +334,10 @@ class RoleMenu(commands.Cog):
         for role_id in selected_role_ids:
             role = guild.get_role(role_id)
             if role and role not in member.roles:
+                problem = permissions.self_assign_problem(role)
+                if problem:
+                    logger.warning("Role menu %s refused role %s: %s", menu_id, role.id, problem)
+                    continue
                 to_add.append(role)
 
         to_remove: List[discord.Role] = []
@@ -471,6 +483,17 @@ class RoleMenu(commands.Cog):
         except ValueError as exc:
             await interaction.response.send_message(str(exc), ephemeral=True)
             return
+        problems = []
+        for entry in entries:
+            role = interaction.guild.get_role(entry["role_id"])
+            problem = permissions.role_grant_problem(interaction.user, role) if role else None
+            if problem:
+                problems.append(problem)
+        if problems:
+            await interaction.response.send_message(
+                "**Not creating it.** Reaction roles can't hand out these roles:\n"
+                + "\n".join(f"• {p}" for p in problems[:10]), ephemeral=True)
+            return
         await interaction.response.defer(ephemeral=True, thinking=True)
         message = await channel.send(content)
         stored_entries: List[Dict] = []
@@ -563,6 +586,10 @@ class RoleMenu(commands.Cog):
             return
         try:
             if add:
+                problem = permissions.self_assign_problem(role)
+                if problem:
+                    logger.warning("Reaction role on message %s refused role %s: %s", payload.message_id, role.id, problem)
+                    return
                 if role not in member.roles:
                     await member.add_roles(role, reason="Reaction role")
             else:

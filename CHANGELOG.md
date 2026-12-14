@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+Security fixes from the December 7 Codex security scan (`docs/security-scans/2026-12-07/`) and §11 of the overview:
+
+- Self-service role menus, reaction roles and role panels refuse, when configured, any role at or above the configuring member's highest role (the owner is exempt), and never hand out @everyone, integration-managed roles or roles with moderator permissions (Administrator, Manage Roles, Ban Members and similar), including on menus configured before this fix (scan finding 1).
+- `/attach_search` requires View Channel and Read Message History in the channel it searches, and View Channel and Send Messages in the optional log channel (scan finding 2).
+- `/say` requires View Channel and Send Messages (and Attach Files for files) in the target channel, and pings only what the member could ping there (scan finding 4).
+- Ember and Medic tickets use `EMBER_ROLE_ID` and `MEDIC_ROLE_ID` for claiming, channel access and pings. While unset they still match by name and log a warning (rest of scan finding 3).
+- Scheduled messages and `!remind` require View Channel and Send Messages; at delivery the author must still be able to post there, and the bot pings only what the author could ping (overview §11 item 6).
+
 ## [0.4.0] - 2026-12-13
 
 - The startup alert with release notes is posted once per build; restarting the same build no longer repeats it (Uptime Kuma reports restarts and outages).

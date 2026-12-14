@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 from utils import permissions
+from utils.ticket_roles import get_allowed_types, tier_role
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(BASE_DIR / ".env")
@@ -24,11 +25,6 @@ TICKET_CATEGORIES = {
     "medic": {"category_name": "Medic Tickets", "role_name": "Medic"},
 }
 
-ROLE_ACCESS = {
-    "Staff": ["staff", "ember", "medic"],
-    "Ember": ["ember"],
-    "Medic": ["medic"],
-}
 
 DB_PATH = "tickets.db"
 
@@ -56,19 +52,6 @@ def init_db():
 
 
 init_db()
-
-
-def get_allowed_types(member: discord.Member):
-    # Staff access comes from STAFF_ROLE_ID / permissions, never the role name.
-    # Ember and Medic are still matched by name (TODO: configurable role IDs).
-    names = {r.name for r in member.roles}
-    allowed = set()
-    if permissions.is_staff(member):
-        allowed.update(ROLE_ACCESS["Staff"])
-    for role, types in ROLE_ACCESS.items():
-        if role != "Staff" and role in names:
-            allowed.update(types)
-    return allowed
 
 
 class TicketSystem(commands.Cog):
@@ -152,7 +135,7 @@ class TicketSystem(commands.Cog):
         category = discord.utils.get(interaction.guild.categories, name=cfg["category_name"])
         if not category:
             category = await interaction.guild.create_category(cfg["category_name"])
-        role = discord.utils.get(interaction.guild.roles, name=cfg["role_name"])
+        role = tier_role(interaction.guild, cfg["role_name"])
         base_name = member.name if member else f"user-{user_id}"
         channel_name = f"{ticket_type}-{base_name}-{ticket_id}".replace(" ", "-").lower()
         channel = await interaction.guild.create_text_channel(channel_name, category=category)
@@ -269,7 +252,7 @@ class TicketModal(Modal, title="New Ticket"):
         if WAITING_CHANNEL_ID and interaction.guild:
             channel = interaction.client.get_channel(WAITING_CHANNEL_ID)
             cfg = TICKET_CATEGORIES.get(self.ticket_type)
-            role = discord.utils.get(interaction.guild.roles, name=cfg["role_name"]) if cfg else None
+            role = tier_role(interaction.guild, cfg["role_name"]) if cfg else None
             if channel:
                 embed = discord.Embed(
                     title="New Ticket Submitted",

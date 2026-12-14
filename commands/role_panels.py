@@ -23,6 +23,8 @@ from pathlib import Path
 import discord
 from discord import Interaction, app_commands
 from discord.ext import commands
+
+from utils import permissions
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -500,6 +502,10 @@ async def apply_role_selection(member: discord.Member, panel_entries: list[dict]
         if role is None:
             failed.append(f"{label_for(rid)} - that role no longer exists")
             continue
+        if permissions.self_assign_problem(role):
+            log.warning("Role panel refused role %s: %s", role.id, permissions.self_assign_problem(role))
+            failed.append(f"{label_for(rid)} - this role can't be self-assigned; ask staff")
+            continue
         try:
             await member.add_roles(role, reason="Role panel")
             added.append(label_for(rid))
@@ -789,6 +795,10 @@ class RolePanels(commands.Cog):
                     f"**{role.name}** is managed by an integration and can't be assigned by anyone.",
                     ephemeral=True)
                 return
+        problem = permissions.role_grant_problem(interaction.user, role)
+        if problem:
+            await interaction.followup.send(f"A self-service panel can't hand out that role: {problem}.", ephemeral=True)
+            return
 
         entries = list(row["config"].get("entries", []))
         if any(e["role_id"] == role.id for e in entries):
@@ -888,6 +898,8 @@ class RolePanels(commands.Cog):
                         f"**{role.name}** is above my highest role, so I can't assign it.")
                 elif role.managed:
                     problems.append(f"**{role.name}** is managed by an integration and can't be assigned.")
+                elif permissions.self_assign_problem(role):
+                    problems.append(f"{permissions.self_assign_problem(role)}, so it can't be self-assigned.")
         if problems:
             await interaction.followup.send(
                 "**Not posting - fix these first:**\n" + "\n".join(f"• {p}" for p in problems[:12]),

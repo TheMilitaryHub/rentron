@@ -1,0 +1,326 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json",
+  "runs": [
+    {
+      "automationDetails": {
+        "id": "64eb8f05-2b8c-42c2-9506-358a510b6523"
+      },
+      "properties": {
+        "codexSecuritySchemaVersion": "1.0",
+        "codexSecurityTargetKind": "directory_snapshot"
+      },
+      "results": [
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/moderation.py"
+                },
+                "region": {
+                  "endLine": 350,
+                  "startLine": 350
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/osint.py"
+                },
+                "region": {
+                  "endLine": 14,
+                  "startLine": 14
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/say.py"
+                },
+                "region": {
+                  "endLine": 13,
+                  "startLine": 13
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/tickets.py"
+                },
+                "region": {
+                  "endLine": 292,
+                  "startLine": 292
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Duplicate role name grants staff-only bot actions\n\nSeveral commands treat mutable role names such as `Staff` as authorization; a user able to create and assign a duplicate-named role can invoke staff-only bot actions.\n\nSeverity: medium\n\nCategory: Authorization\n\nWeaknesses: CWE-863\n\nRemediation:\nUse configured role IDs or explicit permission checks through a shared staff authorization helper."
+          },
+          "partialFingerprints": {
+            "codexSecurity/v1": "codex-security/v1:sha256:e5d035d194452f0df3cad57cea6c539d9e25b0c62a1f093a3b7dfff492a40ead"
+          },
+          "properties": {
+            "category": "authorization",
+            "confidence": "high",
+            "findingId": "csf_a579c7305bf7b0cac2d69b8f",
+            "occurrenceId": "occ_100521df8a09f6ac6c28b5c0",
+            "severity": "medium"
+          },
+          "ruleId": "improper_authorization",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/say.py"
+                },
+                "region": {
+                  "endLine": 13,
+                  "startLine": 13
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/say.py"
+                },
+                "region": {
+                  "endLine": 31,
+                  "startLine": 31
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/say.py"
+                },
+                "region": {
+                  "endLine": 68,
+                  "startLine": 68
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Message manager can post as bot in another channel\n\n`/say` authorizes guild Manage Messages or a `Staff` role name and sends caller content as the bot to a chosen channel without checking whether the caller can view or send there.\n\nSeverity: medium\n\nCategory: Authorization\n\nWeaknesses: CWE-862\n\nRemediation:\nCheck the caller's View Channel and Send Messages permissions for the target immediately before sending."
+          },
+          "partialFingerprints": {
+            "codexSecurity/v1": "codex-security/v1:sha256:126c7add0a9f00bf08ed8dc4a0d9e605f6fb0c3b42912726827d512947542dc0"
+          },
+          "properties": {
+            "category": "authorization",
+            "confidence": "high",
+            "findingId": "csf_65c6499857610514092f74cb",
+            "occurrenceId": "occ_71a6a9c568f9adb1920aef40",
+            "severity": "medium"
+          },
+          "ruleId": "broken_access_control",
+          "ruleIndex": 0
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/role_menu.py"
+                },
+                "region": {
+                  "endLine": 60,
+                  "startLine": 60
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/role_menu.py"
+                },
+                "region": {
+                  "endLine": 342,
+                  "startLine": 342
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/role_panels.py"
+                },
+                "region": {
+                  "endLine": 781,
+                  "startLine": 781
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/role_panels.py"
+                },
+                "region": {
+                  "endLine": 504,
+                  "startLine": 504
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Role manager can publish a higher role for self-assignment\n\nA Manage Roles member can configure a self-service menu or panel with a role above their own highest role but below the bot; a later click grants that role using the bot's authority.\n\nSeverity: high\n\nCategory: Authorization\n\nWeaknesses: CWE-863\n\nRemediation:\nReject roles at or above the configuring member's top role when creating menus or panels, and limit self-assignable roles to an explicit allowlist."
+          },
+          "partialFingerprints": {
+            "codexSecurity/v1": "codex-security/v1:sha256:40d1562e22b808376151234c2c8077ea2fbd0c05b977605ac5e54ed5bd71ffd2"
+          },
+          "properties": {
+            "category": "authorization",
+            "confidence": "high",
+            "findingId": "csf_3a14c9024c9649e1d85d0e63",
+            "occurrenceId": "occ_d43facfca291151dfc862a22",
+            "severity": "high"
+          },
+          "ruleId": "privilege_escalation",
+          "ruleIndex": 2
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/general.py"
+                },
+                "region": {
+                  "endLine": 377,
+                  "startLine": 377
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/general.py"
+                },
+                "region": {
+                  "endLine": 412,
+                  "startLine": 412
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "commands/general.py"
+                },
+                "region": {
+                  "endLine": 442,
+                  "startLine": 442
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Member can export private-channel attachment links\n\nThe `/attach_search` permission decorator applies to the invoking channel, but the bot reads a separately selected channel and exports attachment URLs without checking the member's permissions there.\n\nSeverity: high\n\nCategory: Authorization\n\nWeaknesses: CWE-862, CWE-200\n\nRemediation:\nCheck `channel.permissions_for(interaction.user)` for View Channel and Read Message History before calling `history()`; also authorize any selected output channel."
+          },
+          "partialFingerprints": {
+            "codexSecurity/v1": "codex-security/v1:sha256:a990f3da30e79147a2027d526e52ad32ef2c3da91fe46f372af56e6045edbbf0"
+          },
+          "properties": {
+            "category": "authorization",
+            "confidence": "high",
+            "findingId": "csf_82bc6529f0271c408c240af7",
+            "occurrenceId": "occ_f55f0096d61fc0deca4ee86d",
+            "severity": "high"
+          },
+          "ruleId": "broken_access_control",
+          "ruleIndex": 0
+        }
+      ],
+      "tool": {
+        "driver": {
+          "name": "Codex Security",
+          "rules": [
+            {
+              "fullDescription": {
+                "text": "Broken access control. Categories: Authorization. Weaknesses: CWE-200, CWE-862."
+              },
+              "help": {
+                "markdown": "Broken access control. Categories: Authorization. Weaknesses: CWE-200, CWE-862.\n\n## Remediation\n\nCheck `channel.permissions_for(interaction.user)` for View Channel and Read Message History before calling `history()`; also authorize any selected output channel.\n\nCheck the caller's View Channel and Send Messages permissions for the target immediately before sending.",
+                "text": "Broken access control. Categories: Authorization. Weaknesses: CWE-200, CWE-862.\n\nRemediation:\n\nCheck `channel.permissions_for(interaction.user)` for View Channel and Read Message History before calling `history()`; also authorize any selected output channel.\n\nCheck the caller's View Channel and Send Messages permissions for the target immediately before sending."
+              },
+              "id": "broken_access_control",
+              "name": "Broken access control",
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "authorization",
+                  "external/cwe/cwe-200",
+                  "external/cwe/cwe-862",
+                  "security"
+                ]
+              },
+              "shortDescription": {
+                "text": "Broken access control"
+              }
+            },
+            {
+              "fullDescription": {
+                "text": "Improper authorization. Categories: Authorization. Weaknesses: CWE-863."
+              },
+              "help": {
+                "markdown": "Improper authorization. Categories: Authorization. Weaknesses: CWE-863.\n\n## Remediation\n\nUse configured role IDs or explicit permission checks through a shared staff authorization helper.",
+                "text": "Improper authorization. Categories: Authorization. Weaknesses: CWE-863.\n\nRemediation:\n\nUse configured role IDs or explicit permission checks through a shared staff authorization helper."
+              },
+              "id": "improper_authorization",
+              "name": "Improper authorization",
+              "properties": {
+                "security-severity": "5.0",
+                "tags": [
+                  "authorization",
+                  "external/cwe/cwe-863",
+                  "security"
+                ]
+              },
+              "shortDescription": {
+                "text": "Improper authorization"
+              }
+            },
+            {
+              "fullDescription": {
+                "text": "Privilege escalation. Categories: Authorization. Weaknesses: CWE-863."
+              },
+              "help": {
+                "markdown": "Privilege escalation. Categories: Authorization. Weaknesses: CWE-863.\n\n## Remediation\n\nReject roles at or above the configuring member's top role when creating menus or panels, and limit self-assignable roles to an explicit allowlist.",
+                "text": "Privilege escalation. Categories: Authorization. Weaknesses: CWE-863.\n\nRemediation:\n\nReject roles at or above the configuring member's top role when creating menus or panels, and limit self-assignable roles to an explicit allowlist."
+              },
+              "id": "privilege_escalation",
+              "name": "Privilege escalation",
+              "properties": {
+                "security-severity": "8.0",
+                "tags": [
+                  "authorization",
+                  "external/cwe/cwe-863",
+                  "security"
+                ]
+              },
+              "shortDescription": {
+                "text": "Privilege escalation"
+              }
+            }
+          ],
+          "version": "0.1.34"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}
