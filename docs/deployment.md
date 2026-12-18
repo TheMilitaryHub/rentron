@@ -15,6 +15,7 @@ In GitHub repository **Settings → Rules → Rulesets**, create a branch rulese
 | `production` environment | Deployments allowed only from `main` |
 | Runner groups | `rentron-production` and `rentron-dev` each hold one runner, are limited to this repository, and only run `deploy.yml` / `deploy-dev.yml` at `refs/heads/main` |
 | Secret scanning | Enabled, with push protection |
+| GitHub Actions log and artifact retention | 10 days for new workflow logs and artifacts. Existing files keep their original expiration dates. |
 | Dependabot | Weekly version-update PRs against `local` (`.github/dependabot.yml`) |
 
 Any change to these settings should be made deliberately and reflected in this table in the same session.
