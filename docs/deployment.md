@@ -245,3 +245,26 @@ pasted and message submissions must be rejected. Confirm before creating emoji.
 Post the [staff update](emoji-csv-update-staff-post.md) only after these rollout
 checks. For future releases, production merging and deployment remain separate
 from preparing the PR.
+
+## Membership reconciliation
+
+Set `USEREXITLOGS` to a private staff text channel in the deployment's own server.
+Grant View Channel, Send Messages and Embed Links. Use `0` to disable reporting.
+Recreate the container after changing the environment. The live exit logger uses
+the same channel and posts immediately when Discord delivers a departure.
+
+The first complete roster silently initializes `/state/data/member_roster.db`.
+Live joins and departures update this roster. On Discord ready, session resume
+and approximately every 24 hours, Rentron fetches the full member list and
+reports differences with mentions disabled. A different join timestamp for
+the same ID indicates a rejoin. No differences means no post. Check for
+`Membership reconciliation complete` in the container log to verify a scan.
+Incomplete or changing lists are discarded and retried within ten minutes.
+Persistent count mismatches warrant checking the gateway connection and
+Server Members intent. Unsent reports survive restarts. A crash between
+delivery and acknowledgement can repeat a page.
+
+Reports cover changes visible between observations. They cannot recover
+a join and departure entirely between scans, exact departure times, reasons,
+or changes before the baseline. They do not modify applications, roles or
+historical membership metrics. Use `/list_pending` to review departed applicants.

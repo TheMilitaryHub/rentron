@@ -27,6 +27,7 @@
 | **OSINT** | Optional [Blackbird](https://github.com/p1ngul1n0/blackbird) integration with argument passthrough |
 | **Media** | Music playback (yt-dlp + FFmpeg) and TTS via edge-tts |
 | **Encryption** | Fernet encode / decode with PGP-wrapped output and per-user GPG key linking |
+| **Member tracking** | Live departure logs and [membership reconciliation](docs/deployment.md#membership-reconciliation) after reconnects and daily |
 | **Scheduling** | Scheduled messages, content pruning and guild snapshots |
 | **Calendar** | Google Calendar view via a service account |
 | **Minecraft** | Whitelist management and top-balance role sync |
