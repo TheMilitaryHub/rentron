@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.1] - 2026-12-18
+
+- Rentron reports missed joins, departures and rejoins to the configured exit log after connecting, resuming a Discord session and daily. The first full roster sets a silent baseline.
+
 ## [0.4.1] - 2026-12-14
 
 Security fixes from the December 7 Codex security scan (`docs/security-scans/2026-12-07/`) and §11 of the overview:
