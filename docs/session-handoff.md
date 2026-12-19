@@ -1,4 +1,4 @@
-# Rentron session handoff — December 14, 2026
+# Rentron session handoff — December 19, 2026
 
 This is a point-in-time snapshot. Recheck GitHub heads, open PRs and both hosts
 before acting. The controlled repository is **TheMilitaryHub/rentron**;
@@ -13,20 +13,26 @@ revisions raise the **patch** number; a release with both raises both. The patch
 number never resets (from 0.4.1: features → 0.5.1, security → 0.4.2, both → 0.5.2).
 Major stays for breaking releases. Recorded in [deployment.md → release notes](deployment.md) and AGENTS.md.
 
-## Released baseline: v0.4.1 (Phase 2 security fixes)
+## Released baseline — v0.5.1 membership reconciliation
 
-The Phase 2 code (PR #64 → #65 → #66) first reached production on December 14 at
-02:50 UTC under `[Unreleased]`. PR #67 dated it as **0.4.1** and refreshed the docs;
-#68 and #69 promoted it. Both hosts now report v0.4.1 and recorded their startup alert.
+[PR #71](https://github.com/TheMilitaryHub/rentron/pull/71) merged into `local`.
+[PR #72](https://github.com/TheMilitaryHub/rentron/pull/72) promoted it to `dev`
+and [PR #73](https://github.com/TheMilitaryHub/rentron/pull/73) promoted it to `main`.
+All three branches had identical files before this documentation update.
+No PRs were open at closeout. The release passed 250 tests on Python 3.12.
 
-| Environment | Running image | Host / Compose project | Disk free |
-|---|---|---|---|
-| Production | `ghcr.io/themilitaryhub/rentron:sha-af3e9cf7e22123de0a2aa3cc324417fbe67b7183` (`main`, v0.4.1) | maynard-doc-vm / `rentron` (container `rentron-rentron-1`) | 18 GB of 59 GB |
-| Development | `ghcr.io/themilitaryhub/rentron:dev-sha-ad0175dd358be3c017e16f59a5f26eaf7115bb51` (`dev`, v0.4.1-dev) | maynard-doc-fed / `rentron-dev` (container `rentron-dev-rentron-1`) | 40 GB of 55 GB |
+| Environment | Host / Compose project | Deployed Git SHA | Successful GitHub runs | Disk free |
+|---|---|---|---|---|
+| Production | maynard-doc-vm / `rentron` | `9df5fa3bd89e1bea1c8ebd0a9d0eca24b5757f67` | [CI](https://github.com/TheMilitaryHub/rentron/actions/runs/50443684861) · [Deploy](https://github.com/TheMilitaryHub/rentron/actions/runs/50443984604) | 33 GB of 74 GB |
+| Development | maynard-doc-fed / `rentron-dev` | `280a6342ac1e7c7e13753f0ce41c57df48af7974` | [CI](https://github.com/TheMilitaryHub/rentron/actions/runs/50316514730) · [Deploy](https://github.com/TheMilitaryHub/rentron/actions/runs/50317130757) | 40 GB of 55 GB |
 
-Both containers were healthy with no ERROR lines after the deploy. Branch heads:
-`main` af3e9cf, `dev` ad0175d, `local` = `dev` plus this handoff update. 243 tests pass
-on Python 3.12.
+On December 19 both images matched their branch heads and both containers returned
+HTTP 200 from `/healthz`. Each server had a populated roster and zero queued reports.
+The latest successful scans at verification were 15:47 UTC in production and
+14:39 UTC in development. Neither container logged errors or missing exit channels.
+
+GitHub Actions retains new logs and artifacts for 10 days. Existing files keep
+their original expiration dates.
 
 ## Releases so far
 
@@ -50,12 +56,16 @@ See [CHANGELOG.md](../CHANGELOG.md).
   - `/say` checks the target channel and limits pings to the member's own rights (finding 4).
   - Scheduled messages and `!remind` deliver with the author's own rights (overview §11 item 6).
   - Tests: `tests/test_target_permissions.py`.
+- **v0.5.1 — Membership reconciliation.** Live exits and missed membership changes
+  use the same private channel within each environment. Rentron checks on ready,
+  resume and daily. See [operations and limits](deployment.md#membership-reconciliation).
 
 ## Configuration state (no values recorded)
 
 | Setting | Production | Development |
 |---|---|---|
 | `EMBER_ROLE_ID`, `MEDIC_ROLE_ID` | set | set (added December 14, loaded by the v0.4.1 deploy) |
+| `USEREXITLOGS` | verified TMH channel | verified tmh_dev channel |
 | `BOT_OPERATOR_ROLE_IDS` | unset | unset |
 
 ## Operations (added December 13)
@@ -121,7 +131,7 @@ owner was told; nothing was changed.
   (production, shared with TVP, Nextcloud, Guacamole, NPM and others).
 - The checkout has no git identity; commit with
   `git -c user.name="Steph" -c user.email="463486+bjmaynard01@users.noreply.github.com"`.
-- CI runs only on PRs into `dev` and `main`; PRs into `local` have no checks, so run the
+- CI runs on pushes to `local`, `dev` and `main` and PRs into `dev` and `main`. Run the
   suite locally first. **CI and the image use Python 3.12**: a newer local Python can
   hide errors (lazy annotations hid a missing name until the image build). Before
   promoting code, build the image and run the CI extension-load check
@@ -134,8 +144,10 @@ owner was told; nothing was changed.
 
 ## Open items
 
-Waiting on checks (no failures reported, just not yet done):
+Manual checks still open
 
+- In tmh_dev, verify a live exit post and a missed membership change across a planned
+  reconnect with a test account. Check that the next scan does not repeat the report.
 - In tmh_dev, exercise the v0.4.1 refusals: a role menu/panel/reaction role offering a
   role above the configurer's own, `/attach_search` on a channel the member cannot read,
   `/say` into a channel the member cannot post in, and a scheduled post with an
@@ -164,8 +176,8 @@ Candidate next work (none started; confirm with the owner):
 ## Start a new session
 
 > Continue in TheMilitaryHub/rentron from AGENTS.md and docs/session-handoff.md.
-> Recheck GitHub heads, open PRs, checkout status and both hosts. v0.4.1 (Phase 2
-> security fixes from the December 7 Codex scan) runs on both hosts. Versioning: features and bug fixes bump minor, security
-> revisions bump patch, both bumps both; patch never resets. Then agree the next phase with the owner (overview §11 items).
-> Never print tokens, push URLs, restic passwords or `.env` contents. Preserve drafts
-> and ignored state.
+> Recheck GitHub heads, open PRs, checkout status and both hosts. The last verified
+> release was v0.5.1 on both hosts. Start the next effort from current `local`.
+> A push to `local` runs CI only. Promote through PRs to `dev` and then `main`.
+> The next feature or bug fix is v0.6.1, security alone is v0.5.2 and both are v0.6.2.
+> Confirm the next priority with the owner. Preserve drafts, ignored state and secrets.

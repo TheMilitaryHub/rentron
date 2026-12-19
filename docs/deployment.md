@@ -269,3 +269,26 @@ Reports cover changes visible between observations. They cannot recover
 a join and departure entirely between scans, exact departure times, reasons,
 or changes before the baseline. They do not modify applications, roles or
 historical membership metrics. Use `/list_pending` to review departed applicants.
+
+### Check the reconciliation baseline
+
+Run this inside the relevant Rentron container. It returns the latest scan in UTC,
+whether a roster exists and the number of reports still awaiting delivery.
+
+```bash
+python - <<'PYTHON'
+import os
+import sqlite3
+
+db = sqlite3.connect("file:/state/data/member_roster.db?mode=ro", uri=True)
+print(db.execute("""
+    SELECT datetime(checked, 'unixepoch'),
+           EXISTS (SELECT 1 FROM roster WHERE guild = scans.guild),
+           (SELECT count(*) FROM reports WHERE guild = scans.guild)
+    FROM scans WHERE guild = ?
+""", (int(os.environ["HOME_GUILD_ID"]),)).fetchone())
+PYTHON
+```
+
+A missing database or a result of `None` means the baseline is unconfirmed.
+Check the channel configuration, bot permissions and scan logs before taking action.
