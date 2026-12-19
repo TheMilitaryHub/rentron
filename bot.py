@@ -1095,6 +1095,7 @@ async def load_extensions():
     await bot.load_extension("commands.audit")
     await bot.load_extension("commands.server_export")
     await bot.load_extension("commands.member_metrics")
+    await bot.load_extension("commands.member_reconciliation")
     await bot.load_extension("commands.regexsearch")
     await bot.load_extension("commands.xp")
     await bot.load_extension("commands.role_menu")
